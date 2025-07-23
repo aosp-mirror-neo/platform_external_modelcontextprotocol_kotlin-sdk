@@ -1,0 +1,6 @@
+# This repo should only have a few diffs relative to upstream. Small
+# patches are allowed if they are relatively safe and have already been
+# submitted upstream. This OWNERS file is here to enforce that policy.
+gharrma@google.com
+ralucas@google.com
+vsiva@google.com
