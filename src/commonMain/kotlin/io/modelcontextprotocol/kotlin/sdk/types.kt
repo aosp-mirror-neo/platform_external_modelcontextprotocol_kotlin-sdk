@@ -98,7 +98,8 @@ public sealed interface Method {
         LoggingSetLevel("logging/setLevel"),
         SamplingCreateMessage("sampling/createMessage"),
         CompletionComplete("completion/complete"),
-        RootsList("roots/list")
+        RootsList("roots/list"),
+        ElicitationCreate("elicitation/create"),
     }
 
     /**
@@ -243,7 +244,15 @@ public class JSONRPCResponse(
     public val jsonrpc: String = JSONRPC_VERSION,
     public val result: RequestResult? = null,
     public val error: JSONRPCError? = null,
-) : JSONRPCMessage
+) : JSONRPCMessage {
+
+    public fun copy(
+        id: RequestId = this.id,
+        jsonrpc: String = this.jsonrpc,
+        result: RequestResult? = this.result,
+        error: JSONRPCError? = this.error,
+    ): JSONRPCResponse = JSONRPCResponse(id, jsonrpc, result, error)
+}
 
 /**
  * An incomplete set of error codes that may appear in JSON-RPC responses.
@@ -337,6 +346,10 @@ public data class ClientCapabilities(
      * Present if the client supports listing roots.
      */
     val roots: Roots? = null,
+    /**
+     * Present if the client supports elicitation.
+     */
+    val elicitation: JsonObject? = null,
 ) {
     @Serializable
     public data class Roots(
@@ -1032,6 +1045,58 @@ public class PromptListChangedNotification : ServerNotification {
 
 /* Tools */
 /**
+ * Additional properties describing a Tool to clients.
+ *
+ * NOTE: all properties in ToolAnnotations are **hints**.
+ * They are not guaranteed to provide a faithful description of
+ * tool behavior (including descriptive properties like `title`).
+ *
+ * Clients should never make tool use decisions based on ToolAnnotations
+ * received from untrusted servers.
+ */
+@Serializable
+public data class ToolAnnotations(
+    /**
+     * A human-readable title for the tool.
+     */
+    val title: String?,
+    /**
+     * If true, the tool does not modify its environment.
+     *
+     * Default: false
+     */
+    val readOnlyHint: Boolean? = false,
+    /**
+     * If true, the tool may perform destructive updates to its environment.
+     * If false, the tool performs only additive updates.
+     *
+     * (This property is meaningful only when `readOnlyHint == false`)
+     *
+     * Default: true
+     */
+    val destructiveHint: Boolean? = true,
+    /**
+     * If true, calling the tool repeatedly with the same arguments
+     * will have no additional effect on the its environment.
+     *
+     * (This property is meaningful only when `readOnlyHint == false`)
+     *
+     * Default: false
+     */
+    val idempotentHint: Boolean? = false,
+    /**
+     * If true, this tool may interact with an "open world" of external
+     * entities. If false, the tool's domain of interaction is closed.
+     * For example, the world of a web search tool is open, whereas that
+     * of a memory tool is not.
+     *
+     * Default: true
+     */
+    val openWorldHint: Boolean? = true,
+)
+
+
+/**
  * Definition for a tool the client can call.
  */
 @Serializable
@@ -1048,9 +1113,27 @@ public data class Tool(
      * A JSON object defining the expected parameters for the tool.
      */
     val inputSchema: Input,
+    /**
+     * An optional JSON object defining the expected output schema for the tool.
+     */
+    val outputSchema: Output?,
+    /**
+     * Optional additional tool information.
+     */
+    val annotations: ToolAnnotations?,
 ) {
     @Serializable
     public data class Input(
+        val properties: JsonObject = EmptyJsonObject,
+        val required: List<String>? = null,
+    ) {
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault
+        val type: String = "object"
+    }
+
+    @Serializable
+    public data class Output(
         val properties: JsonObject = EmptyJsonObject,
         val required: List<String>? = null,
     ) {
@@ -1087,6 +1170,7 @@ public class ListToolsResult(
 @Serializable
 public sealed interface CallToolResultBase : ServerResult {
     public val content: List<PromptMessageContent>
+    public val structuredContent: JsonObject?
     public val isError: Boolean? get() = false
 }
 
@@ -1096,6 +1180,7 @@ public sealed interface CallToolResultBase : ServerResult {
 @Serializable
 public class CallToolResult(
     override val content: List<PromptMessageContent>,
+    override val structuredContent: JsonObject? = null,
     override val isError: Boolean? = false,
     override val _meta: JsonObject = EmptyJsonObject,
 ) : CallToolResultBase
@@ -1106,6 +1191,7 @@ public class CallToolResult(
 @Serializable
 public class CompatibilityCallToolResult(
     override val content: List<PromptMessageContent>,
+    override val structuredContent: JsonObject? = null,
     override val isError: Boolean? = false,
     override val _meta: JsonObject = EmptyJsonObject,
     public val toolResult: JsonObject = EmptyJsonObject,
@@ -1485,6 +1571,48 @@ public class ListRootsResult(
 @Serializable
 public class RootsListChangedNotification : ClientNotification {
     override val method: Method = Method.Defined.NotificationsRootsListChanged
+}
+
+/**
+ * Sent from the server to create an elicitation from the client.
+ */
+@Serializable
+public data class CreateElicitationRequest(
+    public val message: String,
+    public val requestedSchema: RequestedSchema,
+    override val _meta: JsonObject = EmptyJsonObject,
+) : ServerRequest, WithMeta {
+    override val method: Method = Method.Defined.ElicitationCreate
+
+    @Serializable
+    public data class RequestedSchema(
+        val properties: JsonObject = EmptyJsonObject,
+        val required: List<String>? = null,
+    ) {
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault
+        val type: String = "object"
+    }
+}
+
+/**
+ * The client's response to an elicitation/create request from the server.
+ */
+@Serializable
+public data class CreateElicitationResult(
+    public val action: Action,
+    public val content: JsonObject? = null,
+    override val _meta: JsonObject = EmptyJsonObject,
+) : ClientResult {
+
+    init {
+        require(action == Action.accept || content == null) {
+            "Content can only be provided for an 'accept' action"
+        }
+    }
+
+    @Serializable
+    public enum class Action { accept, decline, cancel }
 }
 
 /**

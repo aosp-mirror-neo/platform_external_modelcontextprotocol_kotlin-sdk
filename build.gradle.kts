@@ -14,6 +14,7 @@ import org.jreleaser.model.Active
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kotlin.atomicfu)
     alias(libs.plugins.dokka)
     alias(libs.plugins.jreleaser)
     `maven-publish`
@@ -21,7 +22,7 @@ plugins {
 }
 
 group = "io.modelcontextprotocol"
-version = "0.5.0"
+version = "0.6.0"
 
 val mainSourcesJar = tasks.register<Jar>("mainSourcesJar") {
     archiveClassifier = "sources"
@@ -246,6 +247,7 @@ kotlin {
             kotlin.srcDir(generateLibVersionTask.map { it.sourcesDir })
             dependencies {
                 api(libs.kotlinx.serialization.json)
+                api(libs.kotlinx.collections.immutable)
                 api(libs.ktor.client.cio)
                 api(libs.ktor.server.cio)
                 api(libs.ktor.server.sse)
@@ -266,6 +268,7 @@ kotlin {
 
         jvmTest {
             dependencies {
+                implementation(libs.ktor.client.mock)
                 implementation(libs.mockk)
                 implementation(libs.slf4j.simple)
             }
