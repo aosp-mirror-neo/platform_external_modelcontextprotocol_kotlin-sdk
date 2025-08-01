@@ -301,7 +301,7 @@ public abstract class Protocol(
         val handler = _progressHandlers.value[progressToken]
         if (handler == null) {
             val error = Error(
-                "Received a progress notification for an unknown token: ${McpJson.encodeToString(notification)}",
+              "Received a progress notification for an unknown token: ${McpJson.encodeToString(ProgressNotification.serializer(), notification)}",  // Android Studio: older serialization lib
             )
             LOGGER.error { error.message }
             onError(error)
@@ -327,7 +327,8 @@ public abstract class Protocol(
         if (handler != null) {
             messageId?.let { msg -> _progressHandlers.update { it.remove(msg) } }
         } else {
-            onError(Error("Received a response for an unknown message ID: ${McpJson.encodeToString(response)}"))
+            val msg = response?.let { McpJson.encodeToString(JSONRPCResponse.serializer(),response) } ?: ""  // Android Studio: older serialization lib
+            onError(Error("Received a response for an unknown message ID: $msg"))
             return
         }
 

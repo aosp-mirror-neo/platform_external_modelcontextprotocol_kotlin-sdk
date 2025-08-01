@@ -1,0 +1,33 @@
+load("//tools/base/bazel:bazel.bzl", "iml_module")
+load("//tools/base/bazel:jvm_import.bzl", "jvm_import")
+
+# managed by go/iml_to_build
+iml_module(
+    name = "mcp.kotlin-sdk",
+    srcs = ["src/commonMain/kotlin"],
+    iml_files = ["mcp.kotlin-sdk.iml"],
+    kotlin_use_serialization = True,
+    kotlinc_opts = [
+        "-api-version=2.1",
+        "-language-version=2.1",
+    ],
+    visibility = ["//visibility:public"],
+    # do not sort: must match IML order
+    deps = [
+        "//tools/adt/idea/.idea/libraries:kotlinx-serialization",
+        "@intellij//:intellij-sdk",
+        "//tools/vendor/modelcontextprotocol/kotlin-sdk:filtered_kotlin_stdlib_atomics",
+        "//prebuilts/tools/common/m2:kotlin-logging-jvm-7.0.0",
+        "@intellij//:intellij.libraries.ktor.client",
+        "@intellij//:intellij.libraries.ktor.client.cio",
+        "//prebuilts/tools/common/m2:ktor-server-all",
+        "//prebuilts/tools/common/m2:kotlinx-atomicfu",
+    ],
+)
+
+# managed by go/iml_to_build
+jvm_import(
+    name = "filtered_kotlin_stdlib_atomics",
+    jars = ["//prebuilts/tools/common/m2:filtered_kotlin_stdlib_atomics.jar"],
+    visibility = ["//visibility:public"],
+)
