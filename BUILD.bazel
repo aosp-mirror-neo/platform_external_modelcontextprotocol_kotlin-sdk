@@ -1,11 +1,11 @@
-load("//tools/base/bazel:bazel.bzl", "iml_module")
+load("//tools/base/bazel:bazel.bzl", "iml_alias", "iml_module")
 load("//tools/base/bazel:jvm_import.bzl", "jvm_import")
 
 # managed by go/iml_to_build
 iml_module(
-    name = "mcp.kotlin-sdk",
+    name = "mcp.kotlin-sdk.sdkcompat.main",
     srcs = ["src/commonMain/kotlin"],
-    iml_files = ["mcp.kotlin-sdk.iml"],
+    iml_files = ["mcp.kotlin-sdk.sdkcompat.iml"],
     kotlin_use_serialization = True,
     kotlinc_opts = [
         "-api-version=2.1",
@@ -16,18 +16,36 @@ iml_module(
     deps = [
         "//tools/adt/idea/.idea/libraries:kotlinx-serialization",
         "@intellij//:intellij-sdk",
-        "//tools/vendor/modelcontextprotocol/kotlin-sdk:filtered_kotlin_stdlib_atomics",
-        "//prebuilts/tools/common/m2:kotlin-logging-jvm-7.0.0",
+        "//tools/vendor/modelcontextprotocol/kotlin-sdk:mcp-sdk-libraries",
         "@intellij//:intellij.libraries.ktor.client",
         "@intellij//:intellij.libraries.ktor.client.cio",
-        "//prebuilts/tools/common/m2:ktor-server-all",
-        "//prebuilts/tools/common/m2:kotlinx-atomicfu",
     ],
+)
+
+iml_module(
+    name = "mcp.kotlin-sdk.empty",
+    srcs = [],
+    iml_files = ["mcp.kotlin-sdk.sdkcompat.iml"],
+    visibility = ["//visibility:public"],
+    # do not sort: must match IML order
+    deps = [],
+)
+
+# managed by go/iml_to_build
+iml_alias(
+    name = "mcp.kotlin-sdk.sdkcompat",
+    default = "//tools/vendor/modelcontextprotocol/kotlin-sdk:mcp.kotlin-sdk.sdkcompat.main",
+    overrides = {
+        "intellij_ce_2024_3": "mcp.kotlin-sdk.empty",
+        "intellij_ce_2025_1": "mcp.kotlin-sdk.empty",
+        "intellij_ce_2025_2": "mcp.kotlin-sdk.sdkcompat.main",
+    },
+    visibility = ["//visibility:public"],
 )
 
 # managed by go/iml_to_build
 jvm_import(
-    name = "filtered_kotlin_stdlib_atomics",
-    jars = ["//prebuilts/tools/common/m2:filtered_kotlin_stdlib_atomics.jar"],
+    name = "mcp-sdk-libraries",
+    jars = ["//prebuilts/tools/common/m2:mcp-sdk-libraries.jar"],
     visibility = ["//visibility:public"],
 )
