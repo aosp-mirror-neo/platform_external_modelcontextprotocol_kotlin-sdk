@@ -9,9 +9,9 @@ third_party {
     type: "Git"
     value: "https://github.com/modelcontextprotocol/kotlin-sdk"
     primary_source: true
-    version: "0cff2ca71828857f998aa08c06fe73e206e7a8f5"
+    version: "41410033a8cdac5cbc9c41ad2515dcc4a468ce4f"
   }
-  version: "0cff2ca71828857f998aa08c06fe73e206e7a8f5"
-  last_upgrade_date { year: 2025 month: 7 day: 8 }
+  version: "41410033a8cdac5cbc9c41ad2515dcc4a468ce4f"
+  last_upgrade_date { year: 2025 month: 7 day: 31 }
   license_type: NOTICE
 }

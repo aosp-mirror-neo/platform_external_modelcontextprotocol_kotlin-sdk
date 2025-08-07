@@ -2,9 +2,11 @@ package io.modelcontextprotocol.kotlin.sdk.integration
 
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.sse.SSE
+import io.ktor.server.application.install
 import io.ktor.server.cio.CIOApplicationEngine
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.routing.routing
 import io.modelcontextprotocol.kotlin.sdk.Implementation
 import io.modelcontextprotocol.kotlin.sdk.ServerCapabilities
 import io.modelcontextprotocol.kotlin.sdk.client.Client
@@ -24,11 +26,15 @@ class SseIntegrationTest {
     @Test
     fun `client should be able to connect to sse server`() = runTest {
         val serverEngine = initServer()
+        var client: Client? = null
         try {
             withContext(Dispatchers.Default) {
-                assertDoesNotThrow { initClient() }
+                assertDoesNotThrow { client = initClient() }
             }
+        } catch (e: Exception) {
+            fail("Failed to connect client: $e")
         } finally {
+            client?.close()
             // Make sure to stop the server
             serverEngine.stopSuspend(1000, 2000)
         }
@@ -52,7 +58,12 @@ class SseIntegrationTest {
             ServerOptions(capabilities = ServerCapabilities()),
         )
 
-        return embeddedServer(ServerCIO, host = URL, port = PORT) { mcp { server } }.startSuspend(wait = false)
+        return embeddedServer(ServerCIO, host = URL, port = PORT) {
+            install(io.ktor.server.sse.SSE)
+            routing {
+                mcp { server }
+            }
+        }.startSuspend(wait = false)
     }
 
     companion object {
