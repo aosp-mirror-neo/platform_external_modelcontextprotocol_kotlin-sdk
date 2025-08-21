@@ -12,6 +12,7 @@ iml_module(
         "-language-version=2.1",
     ],
     visibility = ["//visibility:public"],
+    exports = ["//tools/vendor/modelcontextprotocol/kotlin-sdk:mcp-sdk-libraries"],
     # do not sort: must match IML order
     deps = [
         "//tools/adt/idea/.idea/libraries:kotlinx-serialization",
