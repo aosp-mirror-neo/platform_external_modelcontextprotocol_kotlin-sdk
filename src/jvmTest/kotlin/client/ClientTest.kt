@@ -253,6 +253,41 @@ class ClientTest {
     }
 
     @Test
+    fun `should propagate exception cause on connect failure`() = runTest {
+        var closed = false
+        val clientTransport = object : AbstractTransport() {
+            override suspend fun start() {}
+            override suspend fun send(message: JSONRPCMessage) {}
+            override suspend fun close() {
+                closed = true
+            }
+        }
+
+        val mockClient = spyk(
+            Client(
+                clientInfo = Implementation(
+                    name = "test client",
+                    version = "1.0"
+                ),
+                options = ClientOptions()
+            )
+        )
+
+        val cause = RuntimeException("The root cause")
+        coEvery {
+            mockClient.request<InitializeResult>(any())
+        } throws IllegalStateException("Test error", cause)
+
+        val exception = assertFailsWith<IllegalStateException> {
+            mockClient.connect(clientTransport)
+        }
+
+        assertEquals("Error connecting to transport: Test error", exception.message)
+        assertEquals(cause, exception.cause)
+        assertTrue(closed)
+    }
+
+    @Test
     fun `should respect server capabilities`() = runTest {
         val serverOptions = ServerOptions(
             capabilities = ServerCapabilities(
