@@ -238,6 +238,10 @@ public class StreamableHttpClientTransport(
                 logger.info { "Server returned 405 for GET/SSE, stream disabled." }
                 return
             }
+            if (e.response?.status == HttpStatusCode.BadRequest && url == "https://mcp.figma.com/mcp"){
+                // Temporary hack because Figma's cloudfront rejects our HTTP1 Content-Length=0
+                return
+            }
             _onError(e)
             throw e
         }
