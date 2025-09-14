@@ -104,7 +104,7 @@ public class SseClientTransport(
             val response = client.post(endpoint.getCompleted()) {
                 requestBuilder()
                 headers.append(HttpHeaders.ContentType, ContentType.Application.Json)
-                setBody(McpJson.encodeToString(JSONRPCMessage.serializer(), message))  // Android Studio: older serialization lib
+                setBody(McpJson.encodeToString(message))
             }
 
             if (!response.status.isSuccess()) {

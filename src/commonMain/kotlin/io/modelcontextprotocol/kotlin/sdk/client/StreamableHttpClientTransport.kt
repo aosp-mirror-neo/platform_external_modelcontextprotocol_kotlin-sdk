@@ -104,7 +104,7 @@ public class StreamableHttpClientTransport(
         resumptionToken: String?,
         onResumptionToken: ((String) -> Unit)? = null
     ) {
-        logger.debug { "Client sending message via POST to $url: ${McpJson.encodeToString(JSONRPCMessage.serializer(), message)}" }  // Android Studio: older serialization lib
+        logger.debug { "Client sending message via POST to $url: ${McpJson.encodeToString(message)}" }
 
         // If we have a resumption token, reconnect the SSE stream with it
         resumptionToken?.let { token ->
@@ -115,7 +115,7 @@ public class StreamableHttpClientTransport(
             return
         }
 
-        val jsonBody = McpJson.encodeToString(JSONRPCMessage.serializer(), message)  // Android Studio: older serialization lib
+        val jsonBody = McpJson.encodeToString(message)
         val response = client.post(url) {
             applyCommonHeaders(this)
             headers.append(HttpHeaders.Accept, "${ContentType.Application.Json}, ${ContentType.Text.EventStream}")
