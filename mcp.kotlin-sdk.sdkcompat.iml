@@ -24,7 +24,9 @@
   <component name="NewModuleRootManager" inherit-compiler-output="true">
     <exclude-output />
     <content url="file://$MODULE_DIR$">
-      <sourceFolder url="file://$MODULE_DIR$/src/commonMain/kotlin" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/kotlin-sdk-client/src/commonMain/kotlin" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/kotlin-sdk-core/src/commonMain/kotlin" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/kotlin-sdk-server/src/commonMain/kotlin" isTestSource="false" />
     </content>
     <orderEntry type="inheritedJdk" />
     <orderEntry type="sourceFolder" forTests="false" />
