@@ -4,7 +4,12 @@ load("//tools/base/bazel:jvm_import.bzl", "jvm_import")
 # managed by go/iml_to_build
 iml_module(
     name = "mcp.kotlin-sdk.sdkcompat.main",
-    srcs = ["src/commonMain/kotlin"],
+    # do not sort: must match IML order
+    srcs = [
+        "kotlin-sdk-client/src/commonMain/kotlin",
+        "kotlin-sdk-core/src/commonMain/kotlin",
+        "kotlin-sdk-server/src/commonMain/kotlin",
+    ],
     iml_files = ["mcp.kotlin-sdk.sdkcompat.iml"],
     kotlin_use_serialization = True,
     kotlinc_opts = [

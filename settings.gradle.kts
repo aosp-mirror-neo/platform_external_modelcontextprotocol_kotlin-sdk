@@ -1,3 +1,5 @@
+rootProject.name = "kotlin-sdk"
+
 pluginManagement {
     repositories {
         mavenCentral()
@@ -15,5 +17,15 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "kotlin-sdk"
+include(
+    ":kotlin-sdk-core",
+    ":kotlin-sdk-client",
+    ":kotlin-sdk-server",
+    ":kotlin-sdk",
+    ":kotlin-sdk-test",
+)
 
+// Include sample projects as composite builds
+includeBuild("samples/kotlin-mcp-client")
+includeBuild("samples/kotlin-mcp-server")
+includeBuild("samples/weather-stdio-server")

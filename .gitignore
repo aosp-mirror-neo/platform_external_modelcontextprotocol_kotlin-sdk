@@ -11,6 +11,7 @@ build/
 .idea/compiler.xml
 .idea/libraries/
 .idea
+!.idea/icon.png
 *.iws
 # *.iml
 *.ipr
@@ -50,3 +51,7 @@ bin/
 ### Node.js ###
 node_modules
 dist
+
+### SWE agents ###
+.claude/
+.junie/
