@@ -30,6 +30,7 @@
     </content>
     <orderEntry type="inheritedJdk" />
     <orderEntry type="sourceFolder" forTests="false" />
+    <orderEntry type="library" name="kotlinx-serialization" level="project" />
     <orderEntry type="library" name="studio-sdk" level="project" />
     <orderEntry type="module-library" exported="">
       <library>
