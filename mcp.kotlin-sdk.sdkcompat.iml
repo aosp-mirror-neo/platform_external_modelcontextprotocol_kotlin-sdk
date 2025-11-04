@@ -41,7 +41,5 @@
         <SOURCES />
       </library>
     </orderEntry>
-    <orderEntry type="library" name="studio-plugin-intellij.libraries.ktor.client" level="project" />
-    <orderEntry type="library" name="studio-plugin-intellij.libraries.ktor.client.cio" level="project" />
   </component>
 </module>

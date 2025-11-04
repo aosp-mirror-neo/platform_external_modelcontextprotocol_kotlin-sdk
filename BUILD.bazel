@@ -23,8 +23,6 @@ iml_module(
         "//tools/adt/idea/.idea/libraries:kotlinx-serialization",
         "@intellij//:intellij-sdk",
         "//tools/vendor/modelcontextprotocol/kotlin-sdk:mcp-sdk-libraries",
-        "@intellij//:intellij.libraries.ktor.client",
-        "@intellij//:intellij.libraries.ktor.client.cio",
     ],
 )
 
@@ -45,6 +43,7 @@ iml_alias(
         "intellij_ce_2024_3": "mcp.kotlin-sdk.empty",
         "intellij_ce_2025_1": "mcp.kotlin-sdk.empty",
         "intellij_ce_2025_2": "mcp.kotlin-sdk.sdkcompat.main",
+        "intellij_2025_3": "mcp.kotlin-sdk.sdkcompat.main",
     },
     visibility = ["//visibility:public"],
 )
