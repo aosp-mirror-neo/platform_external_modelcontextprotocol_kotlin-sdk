@@ -26,22 +26,11 @@ iml_module(
     ],
 )
 
-iml_module(
-    name = "mcp.kotlin-sdk.empty",
-    srcs = [],
-    iml_files = ["mcp.kotlin-sdk.sdkcompat.iml"],
-    visibility = ["//visibility:public"],
-    # do not sort: must match IML order
-    deps = [],
-)
-
 # managed by go/iml_to_build
 iml_alias(
     name = "mcp.kotlin-sdk.sdkcompat",
     default = "//tools/vendor/modelcontextprotocol/kotlin-sdk:mcp.kotlin-sdk.sdkcompat.main",
     overrides = {
-        "intellij_ce_2024_3": "mcp.kotlin-sdk.empty",
-        "intellij_ce_2025_1": "mcp.kotlin-sdk.empty",
         "intellij_ce_2025_2": "mcp.kotlin-sdk.sdkcompat.main",
         "intellij_2025_3": "mcp.kotlin-sdk.sdkcompat.main",
     },
