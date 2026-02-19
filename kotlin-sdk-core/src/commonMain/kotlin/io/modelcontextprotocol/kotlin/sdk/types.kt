@@ -1241,8 +1241,12 @@ public data class Tool(
      */
     val annotations: ToolAnnotations?,
 ) {
-    @Serializable
-    public data class Input(val properties: JsonObject = EmptyJsonObject, val required: List<String>? = null) {
+    @Serializable(with = ToolInputSerializer::class)
+    public data class Input(
+        val properties: JsonObject = EmptyJsonObject,
+        val required: List<String>? = null,
+        val additionalSchema: Map<String, JsonElement>? = null,  // Android Studio: keep additional properties like $defs
+    ) {
         @OptIn(ExperimentalSerializationApi::class)
         @EncodeDefault
         val type: String = "object"

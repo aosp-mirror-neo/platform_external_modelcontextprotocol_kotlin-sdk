@@ -10,12 +10,14 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonContentPolymorphicSerializer
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonEncoder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
@@ -266,6 +268,52 @@ internal object JSONRPCMessagePolymorphicSerializer :
 }
 
 public val EmptyJsonObject: JsonObject = JsonObject(emptyMap())
+
+// Android Studio: custom serializer preserving full schema (b/424186761)
+internal object ToolInputSerializer : KSerializer<Tool.Input> {
+    override val descriptor: SerialDescriptor = buildClassSerialDescriptor("Tool.Input")
+
+    override fun deserialize(decoder: Decoder): Tool.Input {
+        val jsonDecoder = decoder as? JsonDecoder ?: error("Can only deserialize JSON")
+        val jsonObject = jsonDecoder.decodeJsonElement().jsonObject
+
+        // Extract the known fields
+        val properties = jsonObject["properties"] as? JsonObject ?: EmptyJsonObject
+        val required = jsonObject["required"]?.let { element ->
+            (element as? JsonArray)?.mapNotNull {
+                (it as? JsonPrimitive)?.content
+            }
+        }
+
+        // Collect all other properties
+        val knownKeys = setOf("type", "properties", "required")
+        val additional = jsonObject.filterKeys { it !in knownKeys }
+
+        return Tool.Input(
+            properties = properties,
+            required = required,
+            additionalSchema = additional.ifEmpty { null }
+        )
+    }
+
+    override fun serialize(encoder: Encoder, value: Tool.Input) {
+        val jsonEncoder = encoder as? JsonEncoder ?: error("Can only serialize JSON")
+
+        val jsonObject = buildJsonObject {
+            put("type", JsonPrimitive(value.type))
+            put("properties", value.properties)
+            value.required?.let {
+                put("required", JsonArray(it.map { JsonPrimitive(it) }))
+            }
+            // Add all additional properties
+            value.additionalSchema?.forEach { (key, element) ->
+                put(key, element)
+            }
+        }
+
+        jsonEncoder.encodeJsonElement(jsonObject)
+    }
+}
 
 public class RequestIdSerializer : KSerializer<RequestId> {
     override val descriptor: SerialDescriptor = buildClassSerialDescriptor("RequestId")
