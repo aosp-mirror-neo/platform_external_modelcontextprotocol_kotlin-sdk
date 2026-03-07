@@ -2,9 +2,9 @@ package io.modelcontextprotocol.kotlin.sdk.client
 
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
-import io.modelcontextprotocol.kotlin.sdk.Implementation
 import io.modelcontextprotocol.kotlin.sdk.LIB_VERSION
 import io.modelcontextprotocol.kotlin.sdk.shared.IMPLEMENTATION_NAME
+import io.modelcontextprotocol.kotlin.sdk.types.Implementation
 import kotlin.time.Duration
 
 /**
@@ -13,7 +13,7 @@ import kotlin.time.Duration
  * @param urlString Optional URL of the MCP server.
  * @param reconnectionTime Optional duration to wait before attempting to reconnect.
  * @param requestBuilder Optional lambda to configure the HTTP request.
- * @return A [SSEClientTransport] configured for MCP communication.
+ * @return A [SseClientTransport] configured for MCP communication.
  */
 public fun HttpClient.mcpSseTransport(
     urlString: String? = null,

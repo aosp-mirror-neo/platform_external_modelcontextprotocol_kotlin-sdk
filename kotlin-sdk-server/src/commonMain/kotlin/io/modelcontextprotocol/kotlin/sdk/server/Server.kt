@@ -1,60 +1,49 @@
 package io.modelcontextprotocol.kotlin.sdk.server
 
 import io.github.oshai.kotlinlogging.KotlinLogging
-import io.modelcontextprotocol.kotlin.sdk.CallToolRequest
-import io.modelcontextprotocol.kotlin.sdk.CallToolResult
-import io.modelcontextprotocol.kotlin.sdk.ClientCapabilities
-import io.modelcontextprotocol.kotlin.sdk.CreateElicitationRequest
-import io.modelcontextprotocol.kotlin.sdk.CreateElicitationRequest.RequestedSchema
-import io.modelcontextprotocol.kotlin.sdk.CreateElicitationResult
-import io.modelcontextprotocol.kotlin.sdk.CreateMessageRequest
-import io.modelcontextprotocol.kotlin.sdk.CreateMessageResult
-import io.modelcontextprotocol.kotlin.sdk.EmptyJsonObject
-import io.modelcontextprotocol.kotlin.sdk.EmptyRequestResult
-import io.modelcontextprotocol.kotlin.sdk.GetPromptRequest
-import io.modelcontextprotocol.kotlin.sdk.GetPromptResult
-import io.modelcontextprotocol.kotlin.sdk.Implementation
-import io.modelcontextprotocol.kotlin.sdk.InitializeRequest
-import io.modelcontextprotocol.kotlin.sdk.InitializeResult
-import io.modelcontextprotocol.kotlin.sdk.InitializedNotification
-import io.modelcontextprotocol.kotlin.sdk.LATEST_PROTOCOL_VERSION
-import io.modelcontextprotocol.kotlin.sdk.ListPromptsRequest
-import io.modelcontextprotocol.kotlin.sdk.ListPromptsResult
-import io.modelcontextprotocol.kotlin.sdk.ListResourceTemplatesRequest
-import io.modelcontextprotocol.kotlin.sdk.ListResourceTemplatesResult
-import io.modelcontextprotocol.kotlin.sdk.ListResourcesRequest
-import io.modelcontextprotocol.kotlin.sdk.ListResourcesResult
-import io.modelcontextprotocol.kotlin.sdk.ListRootsRequest
-import io.modelcontextprotocol.kotlin.sdk.ListRootsResult
-import io.modelcontextprotocol.kotlin.sdk.ListToolsRequest
-import io.modelcontextprotocol.kotlin.sdk.ListToolsResult
-import io.modelcontextprotocol.kotlin.sdk.LoggingMessageNotification
-import io.modelcontextprotocol.kotlin.sdk.Method
-import io.modelcontextprotocol.kotlin.sdk.PingRequest
-import io.modelcontextprotocol.kotlin.sdk.Prompt
-import io.modelcontextprotocol.kotlin.sdk.PromptArgument
-import io.modelcontextprotocol.kotlin.sdk.PromptListChangedNotification
-import io.modelcontextprotocol.kotlin.sdk.ReadResourceRequest
-import io.modelcontextprotocol.kotlin.sdk.ReadResourceResult
-import io.modelcontextprotocol.kotlin.sdk.Resource
-import io.modelcontextprotocol.kotlin.sdk.ResourceListChangedNotification
-import io.modelcontextprotocol.kotlin.sdk.ResourceUpdatedNotification
-import io.modelcontextprotocol.kotlin.sdk.SUPPORTED_PROTOCOL_VERSIONS
-import io.modelcontextprotocol.kotlin.sdk.ServerCapabilities
-import io.modelcontextprotocol.kotlin.sdk.Tool
-import io.modelcontextprotocol.kotlin.sdk.ToolAnnotations
-import io.modelcontextprotocol.kotlin.sdk.ToolListChangedNotification
-import io.modelcontextprotocol.kotlin.sdk.shared.Protocol
 import io.modelcontextprotocol.kotlin.sdk.shared.ProtocolOptions
 import io.modelcontextprotocol.kotlin.sdk.shared.RequestOptions
-import kotlinx.atomicfu.atomic
-import kotlinx.atomicfu.getAndUpdate
-import kotlinx.atomicfu.update
-import kotlinx.collections.immutable.minus
-import kotlinx.collections.immutable.persistentMapOf
-import kotlinx.collections.immutable.toPersistentSet
-import kotlinx.coroutines.CompletableDeferred
+import io.modelcontextprotocol.kotlin.sdk.shared.Transport
+import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequest
+import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
+import io.modelcontextprotocol.kotlin.sdk.types.CreateMessageRequest
+import io.modelcontextprotocol.kotlin.sdk.types.CreateMessageResult
+import io.modelcontextprotocol.kotlin.sdk.types.ElicitRequestParams
+import io.modelcontextprotocol.kotlin.sdk.types.ElicitResult
+import io.modelcontextprotocol.kotlin.sdk.types.EmptyJsonObject
+import io.modelcontextprotocol.kotlin.sdk.types.EmptyResult
+import io.modelcontextprotocol.kotlin.sdk.types.GetPromptRequest
+import io.modelcontextprotocol.kotlin.sdk.types.GetPromptResult
+import io.modelcontextprotocol.kotlin.sdk.types.Implementation
+import io.modelcontextprotocol.kotlin.sdk.types.ListPromptsRequest
+import io.modelcontextprotocol.kotlin.sdk.types.ListPromptsResult
+import io.modelcontextprotocol.kotlin.sdk.types.ListResourceTemplatesRequest
+import io.modelcontextprotocol.kotlin.sdk.types.ListResourceTemplatesResult
+import io.modelcontextprotocol.kotlin.sdk.types.ListResourcesRequest
+import io.modelcontextprotocol.kotlin.sdk.types.ListResourcesResult
+import io.modelcontextprotocol.kotlin.sdk.types.ListRootsResult
+import io.modelcontextprotocol.kotlin.sdk.types.ListToolsRequest
+import io.modelcontextprotocol.kotlin.sdk.types.ListToolsResult
+import io.modelcontextprotocol.kotlin.sdk.types.LoggingMessageNotification
+import io.modelcontextprotocol.kotlin.sdk.types.Method
+import io.modelcontextprotocol.kotlin.sdk.types.Notification
+import io.modelcontextprotocol.kotlin.sdk.types.Prompt
+import io.modelcontextprotocol.kotlin.sdk.types.PromptArgument
+import io.modelcontextprotocol.kotlin.sdk.types.ReadResourceRequest
+import io.modelcontextprotocol.kotlin.sdk.types.ReadResourceResult
+import io.modelcontextprotocol.kotlin.sdk.types.Resource
+import io.modelcontextprotocol.kotlin.sdk.types.ResourceUpdatedNotification
+import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
+import io.modelcontextprotocol.kotlin.sdk.types.SubscribeRequest
+import io.modelcontextprotocol.kotlin.sdk.types.TextContent
+import io.modelcontextprotocol.kotlin.sdk.types.Tool
+import io.modelcontextprotocol.kotlin.sdk.types.ToolAnnotations
+import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
+import io.modelcontextprotocol.kotlin.sdk.types.UnsubscribeRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.ExperimentalTime
 
 private val logger = KotlinLogging.logger {}
 
@@ -68,95 +57,218 @@ public class ServerOptions(public val capabilities: ServerCapabilities, enforceS
     ProtocolOptions(enforceStrictCapabilities = enforceStrictCapabilities)
 
 /**
- * An MCP server on top of a pluggable transport.
+ * An MCP server is responsible for storing features and handling new connections.
  *
  * This server automatically responds to the initialization flow as initiated by the client.
  * You can register tools, prompts, and resources using [addTool], [addPrompt], and [addResource].
  * The server will then automatically handle listing and retrieval requests from the client.
  *
+ * In case the server supports feature list notification or resource substitution,
+ * the server will automatically send notifications for all connected clients.
+ * Currently, after subscription to a resource, the server will NOT send the subscription confirmation
+ * as this response schema is not defined in the protocol.
+ *
  * @param serverInfo Information about this server implementation (name, version).
  * @param options Configuration options for the server.
+ * @param instructionsProvider Optional provider for instructions from the server to the client about how to use
+ * this server. The provider is called each time a new session is started to support dynamic instructions.
+ * @param block A block to configure the mcp server.
  */
-public open class Server(private val serverInfo: Implementation, options: ServerOptions) : Protocol(options) {
-    @Suppress("ktlint:standard:backing-property-naming")
+@Suppress("TooManyFunctions")
+public open class Server(
+    protected val serverInfo: Implementation,
+    protected val options: ServerOptions,
+    protected val instructionsProvider: (() -> String)? = null,
+    block: Server.() -> Unit = {},
+) {
+    /**
+     * Alternative constructor that provides the instructions directly as a string.
+     *
+     * @param serverInfo Information about this server implementation (name, version).
+     * @param options Configuration options for the server.
+     * @param instructions Instructions from the server to the client about how to use this server.
+     * @param block A block to configure the mcp server.
+     */
+    public constructor(
+        serverInfo: Implementation,
+        options: ServerOptions,
+        instructions: String,
+        block: Server.() -> Unit = {},
+    ) : this(serverInfo, options, { instructions }, block)
+
     private var _onInitialized: (() -> Unit) = {}
 
-    @Suppress("ktlint:standard:backing-property-naming")
+    private var _onConnect: (() -> Unit) = {}
+
     private var _onClose: () -> Unit = {}
 
-    /**
-     * The client's reported capabilities after initialization.
-     */
-    public var clientCapabilities: ClientCapabilities? = null
-        private set
+    @OptIn(ExperimentalTime::class)
+    private val notificationService = FeatureNotificationService()
+
+    private val sessionRegistry = ServerSessionRegistry()
+
+    private val toolRegistry = FeatureRegistry<RegisteredTool>("Tool").apply {
+        if (options.capabilities.tools?.listChanged ?: false) {
+            addListener(notificationService.toolListChangedListener)
+        }
+    }
+    private val promptRegistry = FeatureRegistry<RegisteredPrompt>("Prompt").apply {
+        if (options.capabilities.prompts?.listChanged ?: false) {
+            addListener(notificationService.promptListChangedListener)
+        }
+    }
+    private val resourceRegistry = FeatureRegistry<RegisteredResource>("Resource").apply {
+        if (options.capabilities.resources?.listChanged ?: false) {
+            addListener(notificationService.resourceListChangedListener)
+        }
+        if (options.capabilities.resources?.subscribe ?: false) {
+            addListener(notificationService.resourceUpdatedListener)
+        }
+    }
 
     /**
-     * The client's version information after initialization.
+     * Provides a snapshot of all sessions currently registered in the server
      */
-    public var clientVersion: Implementation? = null
-        private set
+    public val sessions: Map<ServerSessionKey, ServerSession>
+        get() = sessionRegistry.sessions
 
-    private val capabilities: ServerCapabilities = options.capabilities
-
-    private val _tools = atomic(persistentMapOf<String, RegisteredTool>())
-    private val _prompts = atomic(persistentMapOf<String, RegisteredPrompt>())
-    private val _resources = atomic(persistentMapOf<String, RegisteredResource>())
+    /**
+     * Provides a snapshot of all tools currently registered in the server
+     */
     public val tools: Map<String, RegisteredTool>
-        get() = _tools.value
+        get() = toolRegistry.values
+
+    /**
+     * Provides a snapshot of all prompts currently registered in the server
+     */
     public val prompts: Map<String, RegisteredPrompt>
-        get() = _prompts.value
+        get() = promptRegistry.values
+
+    /**
+     * Provides a snapshot of all resources currently registered in the server
+     */
     public val resources: Map<String, RegisteredResource>
-        get() = _resources.value
+        get() = resourceRegistry.values
 
     init {
-        logger.debug { "Initializing MCP server with capabilities: $capabilities" }
+        block(this)
+    }
 
-        // Core protocol handlers
-        setRequestHandler<InitializeRequest>(Method.Defined.Initialize) { request, _ ->
-            handleInitialize(request)
+    public suspend fun close() {
+        logger.debug { "Closing MCP server" }
+        notificationService.close()
+        sessions.forEach { (sessionId, session) ->
+            logger.info { "Closing session $sessionId" }
+            session.close()
         }
-        setNotificationHandler<InitializedNotification>(Method.Defined.NotificationsInitialized) {
-            _onInitialized()
-            CompletableDeferred(Unit)
-        }
+        _onClose()
+    }
+
+    /**
+     * Starts a new server session with the given transport and initializes
+     * internal request handlers based on the server's capabilities.
+     *
+     * @param transport The transport layer to connect the session with.
+     * @return The initialized and connected server session.
+     */
+    @Deprecated(
+        "Use createSession(transport) instead.",
+        ReplaceWith("createSession(transport)"),
+        DeprecationLevel.ERROR,
+    )
+    public suspend fun connect(transport: Transport): ServerSession = createSession(transport)
+
+    /**
+     * Starts a new server session with the given transport and initializes
+     * internal request handlers based on the server's capabilities.
+     *
+     * @param transport The transport layer to connect the session with.
+     * @return The initialized and connected server session.
+     */
+    public suspend fun createSession(transport: Transport): ServerSession {
+        val session = ServerSession(serverInfo, options, instructionsProvider?.invoke())
 
         // Internal handlers for tools
-        if (capabilities.tools != null) {
-            setRequestHandler<ListToolsRequest>(Method.Defined.ToolsList) { _, _ ->
+        if (options.capabilities.tools != null) {
+            session.setRequestHandler<ListToolsRequest>(Method.Defined.ToolsList) { _, _ ->
                 handleListTools()
             }
-            setRequestHandler<CallToolRequest>(Method.Defined.ToolsCall) { request, _ ->
-                handleCallTool(request)
+            session.setRequestHandler<CallToolRequest>(Method.Defined.ToolsCall) { request, _ ->
+                handleCallTool(session, request)
             }
         }
 
         // Internal handlers for prompts
-        if (capabilities.prompts != null) {
-            setRequestHandler<ListPromptsRequest>(Method.Defined.PromptsList) { _, _ ->
+        if (options.capabilities.prompts != null) {
+            session.setRequestHandler<ListPromptsRequest>(Method.Defined.PromptsList) { _, _ ->
                 handleListPrompts()
             }
-            setRequestHandler<GetPromptRequest>(Method.Defined.PromptsGet) { request, _ ->
-                handleGetPrompt(request)
+            session.setRequestHandler<GetPromptRequest>(Method.Defined.PromptsGet) { request, _ ->
+                handleGetPrompt(session, request)
             }
         }
 
         // Internal handlers for resources
-        if (capabilities.resources != null) {
-            setRequestHandler<ListResourcesRequest>(Method.Defined.ResourcesList) { _, _ ->
+        if (options.capabilities.resources != null) {
+            session.setRequestHandler<ListResourcesRequest>(Method.Defined.ResourcesList) { _, _ ->
                 handleListResources()
             }
-            setRequestHandler<ReadResourceRequest>(Method.Defined.ResourcesRead) { request, _ ->
-                handleReadResource(request)
+            session.setRequestHandler<ReadResourceRequest>(Method.Defined.ResourcesRead) { request, _ ->
+                handleReadResource(session, request)
             }
-            setRequestHandler<ListResourceTemplatesRequest>(Method.Defined.ResourcesTemplatesList) { _, _ ->
+            session.setRequestHandler<ListResourceTemplatesRequest>(Method.Defined.ResourcesTemplatesList) { _, _ ->
                 handleListResourceTemplates()
             }
+            if (options.capabilities.resources?.subscribe ?: false) {
+                session.setRequestHandler<SubscribeRequest>(Method.Defined.ResourcesSubscribe) { request, _ ->
+                    handleSubscribeResources(session, request)
+                    // Does not return any confirmation as the structure is not stated in the protocol
+                    null
+                }
+                session.setRequestHandler<UnsubscribeRequest>(Method.Defined.ResourcesUnsubscribe) { request, _ ->
+                    handleUnsubscribeResources(session, request)
+                    // Does not return any confirmation as the structure is not stated in the protocol
+                    null
+                }
+            }
+        }
+
+        // Register cleanup handler to remove session from list when it closes
+        session.onClose {
+            logger.debug { "Removing closed session from active sessions list" }
+            notificationService.unsubscribeSession(session)
+            sessionRegistry.removeSession(session.sessionId)
+        }
+
+        logger.debug { "Server session connecting to transport" }
+        session.connect(transport)
+        logger.debug { "Server session successfully connected to transport" }
+        sessionRegistry.addSession(session)
+        notificationService.subscribeSession(session)
+
+        _onConnect()
+        return session
+    }
+
+    /**
+     * Registers a callback to be invoked when the new server session connected.
+     */
+    public fun onConnect(block: () -> Unit) {
+        val old = _onConnect
+        _onConnect = {
+            old()
+            block()
         }
     }
 
     /**
      * Registers a callback to be invoked when the server has completed initialization.
      */
+    @Deprecated(
+        "Initialization moved to ServerSession, use ServerSession.onInitialized instead.",
+        ReplaceWith("ServerSession.onInitialized"),
+        DeprecationLevel.ERROR,
+    )
     public fun onInitialized(block: () -> Unit) {
         val old = _onInitialized
         _onInitialized = {
@@ -177,27 +289,19 @@ public open class Server(private val serverInfo: Implementation, options: Server
     }
 
     /**
-     * Called when the server connection is closing.
-     */
-    override fun onClose() {
-        logger.info { "Server connection closing" }
-        _onClose()
-    }
-
-    /**
      * Registers a single tool. The client can then call this tool.
      *
      * @param tool A [Tool] object describing the tool.
      * @param handler A suspend function that handles executing the tool when called by the client.
      * @throws IllegalStateException If the server does not support tools.
      */
-    public fun addTool(tool: Tool, handler: suspend (CallToolRequest) -> CallToolResult) {
-        if (capabilities.tools == null) {
+    public fun addTool(tool: Tool, handler: suspend ClientConnection.(CallToolRequest) -> CallToolResult) {
+        check(options.capabilities.tools != null) {
             logger.error { "Failed to add tool '${tool.name}': Server does not support tools capability" }
-            throw IllegalStateException("Server does not support tools capability. Enable it in ServerOptions.")
+            "Server does not support tools capability. Enable it in ServerOptions."
         }
-        logger.info { "Registering tool: ${tool.name}" }
-        _tools.update { current -> current.put(tool.name, RegisteredTool(tool, handler)) }
+
+        toolRegistry.add(RegisteredTool(tool, handler))
     }
 
     /**
@@ -209,19 +313,30 @@ public open class Server(private val serverInfo: Implementation, options: Server
      * @param inputSchema The expected input schema for the tool.
      * @param outputSchema The optional expected output schema for the tool.
      * @param toolAnnotations Optional additional tool information.
+     * @param meta Optional metadata as a [JsonObject].
      * @param handler A suspend function that handles executing the tool when called by the client.
      * @throws IllegalStateException If the server does not support tools.
      */
+    @Suppress("LongParameterList")
     public fun addTool(
         name: String,
         description: String,
-        inputSchema: Tool.Input = Tool.Input(),
+        inputSchema: ToolSchema = ToolSchema(),
         title: String? = null,
-        outputSchema: Tool.Output? = null,
+        outputSchema: ToolSchema? = null,
         toolAnnotations: ToolAnnotations? = null,
-        handler: suspend (CallToolRequest) -> CallToolResult,
+        meta: JsonObject? = null,
+        handler: suspend ClientConnection.(CallToolRequest) -> CallToolResult,
     ) {
-        val tool = Tool(name, title, description, inputSchema, outputSchema, toolAnnotations)
+        val tool = Tool(
+            name = name,
+            inputSchema = inputSchema,
+            outputSchema = outputSchema,
+            description = description,
+            title = title,
+            annotations = toolAnnotations,
+            meta = meta,
+        )
         addTool(tool, handler)
     }
 
@@ -232,12 +347,11 @@ public open class Server(private val serverInfo: Implementation, options: Server
      * @throws IllegalStateException If the server does not support tools.
      */
     public fun addTools(toolsToAdd: List<RegisteredTool>) {
-        if (capabilities.tools == null) {
+        check(options.capabilities.tools != null) {
             logger.error { "Failed to add tools: Server does not support tools capability" }
-            throw IllegalStateException("Server does not support tools capability.")
+            "Server does not support tools capability."
         }
-        logger.info { "Registering ${toolsToAdd.size} tools" }
-        _tools.update { current -> current.putAll(toolsToAdd.associateBy { it.tool.name }) }
+        toolRegistry.addAll(toolsToAdd)
     }
 
     /**
@@ -248,23 +362,11 @@ public open class Server(private val serverInfo: Implementation, options: Server
      * @throws IllegalStateException If the server does not support tools.
      */
     public fun removeTool(name: String): Boolean {
-        if (capabilities.tools == null) {
+        check(options.capabilities.tools != null) {
             logger.error { "Failed to remove tool '$name': Server does not support tools capability" }
-            throw IllegalStateException("Server does not support tools capability.")
+            "Server does not support tools capability."
         }
-        logger.info { "Removing tool: $name" }
-
-        val oldMap = _tools.getAndUpdate { current -> current.remove(name) }
-
-        val removed = name in oldMap
-        logger.debug {
-            if (removed) {
-                "Tool removed: $name"
-            } else {
-                "Tool not found: $name"
-            }
-        }
-        return removed
+        return toolRegistry.remove(name)
     }
 
     /**
@@ -275,22 +377,12 @@ public open class Server(private val serverInfo: Implementation, options: Server
      * @throws IllegalStateException If the server does not support tools.
      */
     public fun removeTools(toolNames: List<String>): Int {
-        if (capabilities.tools == null) {
+        check(options.capabilities.tools != null) {
             logger.error { "Failed to remove tools: Server does not support tools capability" }
-            throw IllegalStateException("Server does not support tools capability.")
+            "Server does not support tools capability."
         }
-        logger.info { "Removing ${toolNames.size} tools" }
 
-        val oldMap = _tools.getAndUpdate { current -> current - toolNames.toPersistentSet() }
-
-        val removedCount = toolNames.count { it in oldMap }
-        logger.info {
-            if (removedCount > 0) {
-                "Removed $removedCount tools"
-            } else {
-                "No tools were removed"
-            }
-        }
+        val removedCount = toolRegistry.removeAll(toolNames)
         return removedCount
     }
 
@@ -301,13 +393,15 @@ public open class Server(private val serverInfo: Implementation, options: Server
      * @param promptProvider A suspend function that returns the prompt content when requested by the client.
      * @throws IllegalStateException If the server does not support prompts.
      */
-    public fun addPrompt(prompt: Prompt, promptProvider: suspend (GetPromptRequest) -> GetPromptResult) {
-        if (capabilities.prompts == null) {
+    public fun addPrompt(
+        prompt: Prompt,
+        promptProvider: suspend ClientConnection.(GetPromptRequest) -> GetPromptResult,
+    ) {
+        check(options.capabilities.prompts != null) {
             logger.error { "Failed to add prompt '${prompt.name}': Server does not support prompts capability" }
-            throw IllegalStateException("Server does not support prompts capability.")
+            "Server does not support prompts capability."
         }
-        logger.info { "Registering prompt: ${prompt.name}" }
-        _prompts.update { current -> current.put(prompt.name, RegisteredPrompt(prompt, promptProvider)) }
+        promptRegistry.add(RegisteredPrompt(prompt, promptProvider))
     }
 
     /**
@@ -323,7 +417,7 @@ public open class Server(private val serverInfo: Implementation, options: Server
         name: String,
         description: String? = null,
         arguments: List<PromptArgument>? = null,
-        promptProvider: suspend (GetPromptRequest) -> GetPromptResult,
+        promptProvider: suspend ClientConnection.(GetPromptRequest) -> GetPromptResult,
     ) {
         val prompt = Prompt(name = name, description = description, arguments = arguments)
         addPrompt(prompt, promptProvider)
@@ -336,12 +430,11 @@ public open class Server(private val serverInfo: Implementation, options: Server
      * @throws IllegalStateException If the server does not support prompts.
      */
     public fun addPrompts(promptsToAdd: List<RegisteredPrompt>) {
-        if (capabilities.prompts == null) {
+        check(options.capabilities.prompts != null) {
             logger.error { "Failed to add prompts: Server does not support prompts capability" }
-            throw IllegalStateException("Server does not support prompts capability.")
+            "Server does not support prompts capability."
         }
-        logger.info { "Registering ${promptsToAdd.size} prompts" }
-        _prompts.update { current -> current.putAll(promptsToAdd.associateBy { it.prompt.name }) }
+        promptRegistry.addAll(promptsToAdd)
     }
 
     /**
@@ -352,23 +445,12 @@ public open class Server(private val serverInfo: Implementation, options: Server
      * @throws IllegalStateException If the server does not support prompts.
      */
     public fun removePrompt(name: String): Boolean {
-        if (capabilities.prompts == null) {
+        check(options.capabilities.prompts != null) {
             logger.error { "Failed to remove prompt '$name': Server does not support prompts capability" }
-            throw IllegalStateException("Server does not support prompts capability.")
+            "Server does not support prompts capability."
         }
-        logger.info { "Removing prompt: $name" }
 
-        val oldMap = _prompts.getAndUpdate { current -> current.remove(name) }
-
-        val removed = name in oldMap
-        logger.debug {
-            if (removed) {
-                "Prompt removed: $name"
-            } else {
-                "Prompt not found: $name"
-            }
-        }
-        return removed
+        return promptRegistry.remove(name)
     }
 
     /**
@@ -379,24 +461,12 @@ public open class Server(private val serverInfo: Implementation, options: Server
      * @throws IllegalStateException If the server does not support prompts.
      */
     public fun removePrompts(promptNames: List<String>): Int {
-        if (capabilities.prompts == null) {
+        check(options.capabilities.prompts != null) {
             logger.error { "Failed to remove prompts: Server does not support prompts capability" }
-            throw IllegalStateException("Server does not support prompts capability.")
+            "Server does not support prompts capability."
         }
-        logger.info { "Removing ${promptNames.size} prompts" }
 
-        val oldMap = _prompts.getAndUpdate { current -> current - promptNames.toPersistentSet() }
-
-        val removedCount = promptNames.count { it in oldMap }
-
-        logger.info {
-            if (removedCount > 0) {
-                "Removed $removedCount prompts"
-            } else {
-                "No prompts were removed"
-            }
-        }
-        return removedCount
+        return promptRegistry.removeAll(promptNames)
     }
 
     /**
@@ -414,19 +484,14 @@ public open class Server(private val serverInfo: Implementation, options: Server
         name: String,
         description: String,
         mimeType: String = "text/html",
-        readHandler: suspend (ReadResourceRequest) -> ReadResourceResult,
+        readHandler: suspend ClientConnection.(ReadResourceRequest) -> ReadResourceResult,
     ) {
-        if (capabilities.resources == null) {
+        check(options.capabilities.resources != null) {
             logger.error { "Failed to add resource '$name': Server does not support resources capability" }
-            throw IllegalStateException("Server does not support resources capability.")
+            "Server does not support resources capability."
         }
-        logger.info { "Registering resource: $name ($uri)" }
-        _resources.update { current ->
-            current.put(
-                uri,
-                RegisteredResource(Resource(uri, name, description, mimeType), readHandler),
-            )
-        }
+        val resource = Resource(uri, name, description, mimeType)
+        resourceRegistry.add(RegisteredResource(resource, readHandler))
     }
 
     /**
@@ -436,12 +501,11 @@ public open class Server(private val serverInfo: Implementation, options: Server
      * @throws IllegalStateException If the server does not support resources.
      */
     public fun addResources(resourcesToAdd: List<RegisteredResource>) {
-        if (capabilities.resources == null) {
+        check(options.capabilities.resources != null) {
             logger.error { "Failed to add resources: Server does not support resources capability" }
-            throw IllegalStateException("Server does not support resources capability.")
+            "Server does not support resources capability."
         }
-        logger.info { "Registering ${resourcesToAdd.size} resources" }
-        _resources.update { current -> current.putAll(resourcesToAdd.associateBy { it.resource.uri }) }
+        resourceRegistry.addAll(resourcesToAdd)
     }
 
     /**
@@ -452,23 +516,11 @@ public open class Server(private val serverInfo: Implementation, options: Server
      * @throws IllegalStateException If the server does not support resources.
      */
     public fun removeResource(uri: String): Boolean {
-        if (capabilities.resources == null) {
+        check(options.capabilities.resources != null) {
             logger.error { "Failed to remove resource '$uri': Server does not support resources capability" }
-            throw IllegalStateException("Server does not support resources capability.")
+            "Server does not support resources capability."
         }
-        logger.info { "Removing resource: $uri" }
-
-        val oldMap = _resources.getAndUpdate { current -> current.remove(uri) }
-
-        val removed = uri in oldMap
-        logger.debug {
-            if (removed) {
-                "Resource removed: $uri"
-            } else {
-                "Resource not found: $uri"
-            }
-        }
-        return removed
+        return resourceRegistry.remove(uri)
     }
 
     /**
@@ -479,362 +531,242 @@ public open class Server(private val serverInfo: Implementation, options: Server
      * @throws IllegalStateException If the server does not support resources.
      */
     public fun removeResources(uris: List<String>): Int {
-        if (capabilities.resources == null) {
+        check(options.capabilities.resources != null) {
             logger.error { "Failed to remove resources: Server does not support resources capability" }
-            throw IllegalStateException("Server does not support resources capability.")
+            "Server does not support resources capability."
         }
-        logger.info { "Removing ${uris.size} resources" }
-
-        val oldMap = _resources.getAndUpdate { current -> current - uris.toPersistentSet() }
-
-        val removedCount = uris.count { it in oldMap }
-
-        logger.info {
-            if (removedCount > 0) {
-                "Removed $removedCount resources"
-            } else {
-                "No resources were removed"
-            }
-        }
-        return removedCount
+        return resourceRegistry.removeAll(uris)
     }
 
-    /**
-     * Sends a ping request to the client to check connectivity.
-     *
-     * @return The result of the ping request.
-     * @throws IllegalStateException If for some reason the method is not supported or the connection is closed.
-     */
-    public suspend fun ping(): EmptyRequestResult = request<EmptyRequestResult>(PingRequest())
+    // --- Internal Handlers ---
+    private fun handleSubscribeResources(session: ServerSession, request: SubscribeRequest) {
+        if (options.capabilities.resources?.subscribe ?: false) {
+            logger.debug { "Subscribing to resources" }
+            notificationService.subscribeToResourceUpdate(session, request.params.uri)
+        } else {
+            logger.debug { "Failed to subscribe to resources: Server does not support resources capability" }
+        }
+    }
+
+    private fun handleUnsubscribeResources(session: ServerSession, request: UnsubscribeRequest) {
+        if (options.capabilities.resources?.subscribe ?: false) {
+            logger.debug { "Unsubscribing from resources" }
+            notificationService.unsubscribeFromResourceUpdate(session, request.params.uri)
+        } else {
+            logger.debug { "Failed to unsubscribe from resources: Server does not support resources capability" }
+        }
+    }
+
+    private fun handleListTools(): ListToolsResult {
+        val toolList = tools.values.map { it.tool }
+        return ListToolsResult(tools = toolList, nextCursor = null)
+    }
+
+    private suspend fun handleCallTool(session: ServerSession, request: CallToolRequest): CallToolResult {
+        val requestParams = request.params
+        logger.debug { "Handling tool call request for tool: ${requestParams.name}" }
+
+        // Check if the tool exists
+        val tool = toolRegistry.get(requestParams.name) ?: run {
+            logger.error { "Tool not found: ${requestParams.name}" }
+            return CallToolResult(
+                content = listOf(TextContent(text = "Tool ${requestParams.name} not found")),
+                isError = true,
+            )
+        }
+
+        // Execute the tool handler and catch any errors
+        @Suppress("TooGenericExceptionCaught")
+        return try {
+            logger.trace { "Executing tool ${requestParams.name} with input: ${requestParams.arguments}" }
+            tool.run {
+                session.clientConnection.handler(request)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error(e) { "Error executing tool ${requestParams.name}" }
+            CallToolResult(
+                content = listOf(TextContent(text = "Error executing tool ${requestParams.name}: ${e.message}")),
+                isError = true,
+            )
+        }
+    }
+
+    private fun handleListPrompts(): ListPromptsResult {
+        logger.debug { "Handling list prompts request" }
+        return ListPromptsResult(prompts = prompts.values.map { it.prompt })
+    }
+
+    private suspend fun handleGetPrompt(session: ServerSession, request: GetPromptRequest): GetPromptResult {
+        val requestParams = request.params
+        logger.debug { "Handling get prompt request for: ${requestParams.name}" }
+        val prompt = promptRegistry.get(requestParams.name)
+            ?: run {
+                logger.error { "Prompt not found: ${requestParams.name}" }
+                throw IllegalArgumentException("Prompt not found: ${requestParams.name}")
+            }
+        return prompt.run {
+            session.clientConnection.messageProvider(request)
+        }
+    }
+
+    private fun handleListResources(): ListResourcesResult {
+        logger.debug { "Handling list resources request" }
+        return ListResourcesResult(resources = resources.values.map { it.resource })
+    }
+
+    private suspend fun handleReadResource(session: ServerSession, request: ReadResourceRequest): ReadResourceResult {
+        val requestParams = request.params
+        logger.debug { "Handling read resource request for: ${requestParams.uri}" }
+        val resource = resourceRegistry.get(requestParams.uri)
+            ?: run {
+                logger.error { "Resource not found: ${requestParams.uri}" }
+                throw IllegalArgumentException("Resource not found: ${requestParams.uri}")
+            }
+        return resource.run {
+            session.clientConnection.readHandler(request)
+        }
+    }
+
+    private fun handleListResourceTemplates(): ListResourceTemplatesResult {
+        // If you have resource templates, return them here. For now, return empty.
+        return ListResourceTemplatesResult(listOf())
+    }
+
+    // Start the ServerSession / ClientConnection redirection section
+
+    public fun clientConnection(sessionId: String): ClientConnection =
+        sessionRegistry.getSession(sessionId).clientConnection
 
     /**
-     * Creates a message using the server's sampling capability.
+     * Triggers [ClientConnection.ping] request for session by provided [sessionId].
+     * @param sessionId The session ID to ping
+     */
+    public suspend fun ping(sessionId: String): EmptyResult = clientConnection(sessionId).ping()
+
+    /**
+     * Triggers [ClientConnection.createMessage] request for session by provided [sessionId].
      *
+     * @param sessionId The session ID to create a message.
      * @param params The parameters for creating a message.
      * @param options Optional request options.
      * @return The created message result.
      * @throws IllegalStateException If the server does not support sampling or if the request fails.
      */
     public suspend fun createMessage(
+        sessionId: String,
         params: CreateMessageRequest,
         options: RequestOptions? = null,
-    ): CreateMessageResult {
-        logger.debug { "Creating message with params: $params" }
-        return request<CreateMessageResult>(params, options)
-    }
+    ): CreateMessageResult = clientConnection(sessionId).createMessage(params, options)
 
     /**
-     * Lists the available "roots" from the client's perspective (if supported).
+     * Triggers [ClientConnection.listRoots] request for session by provided [sessionId].
      *
+     * @param sessionId The session ID to list roots for.
      * @param params JSON parameters for the request, usually empty.
      * @param options Optional request options.
      * @return The list of roots.
      * @throws IllegalStateException If the server or client does not support roots.
      */
     public suspend fun listRoots(
+        sessionId: String,
         params: JsonObject = EmptyJsonObject,
         options: RequestOptions? = null,
-    ): ListRootsResult {
-        logger.debug { "Listing roots with params: $params" }
-        return request<ListRootsResult>(ListRootsRequest(params), options)
-    }
+    ): ListRootsResult = sessionRegistry.getSession(sessionId).listRoots(params, options)
 
+    /**
+     * Triggers [ClientConnection.createElicitation] request for session by provided [sessionId].
+     *
+     * @param sessionId The session ID to create elicitation for.
+     * @param message The elicitation message.
+     * @param requestedSchema The requested schema for the elicitation.
+     * @param options Optional request options.
+     * @return The created elicitation result.
+     * @throws IllegalStateException If the server does not support elicitation or if the request fails.
+     */
     public suspend fun createElicitation(
+        sessionId: String,
         message: String,
-        requestedSchema: RequestedSchema,
+        requestedSchema: ElicitRequestParams.RequestedSchema,
         options: RequestOptions? = null,
-    ): CreateElicitationResult {
-        logger.debug { "Creating elicitation with message: $message" }
-        return request(CreateElicitationRequest(message, requestedSchema), options)
-    }
+    ): ElicitResult = clientConnection(sessionId).createElicitation(
+        message = message,
+        requestedSchema = requestedSchema,
+        options = options,
+    )
 
     /**
-     * Sends a logging message notification to the client.
+     * Triggers [ClientConnection.sendLoggingMessage] for session by provided [sessionId].
      *
-     * @param params The logging message notification parameters.
+     * @param sessionId The session ID to send the logging message to.
+     * @param notification The logging message notification.
      */
-    public suspend fun sendLoggingMessage(params: LoggingMessageNotification) {
-        logger.trace { "Sending logging message: ${params.params.data}" }
-        notification(params)
+    public suspend fun sendLoggingMessage(sessionId: String, notification: LoggingMessageNotification) {
+        clientConnection(sessionId).sendLoggingMessage(notification)
     }
 
     /**
-     * Sends a resource-updated notification to the client, indicating that a specific resource has changed.
+     * Triggers [ClientConnection.sendResourceUpdated] for session by provided [sessionId].
      *
-     * @param params Details of the updated resource.
+     * @param sessionId The session ID to send the resource updated notification to.
+     * @param notification Details of the updated resource.
      */
-    public suspend fun sendResourceUpdated(params: ResourceUpdatedNotification) {
-        logger.debug { "Sending resource updated notification for: ${params.params.uri}" }
-        notification(params)
+    public suspend fun sendResourceUpdated(sessionId: String, notification: ResourceUpdatedNotification) {
+        clientConnection(sessionId).sendResourceUpdated(notification)
     }
 
     /**
-     * Sends a notification to the client indicating that the list of resources has changed.
-     */
-    public suspend fun sendResourceListChanged() {
-        logger.debug { "Sending resource list changed notification" }
-        notification(ResourceListChangedNotification())
-    }
-
-    /**
-     * Sends a notification to the client indicating that the list of tools has changed.
-     */
-    public suspend fun sendToolListChanged() {
-        logger.debug { "Sending tool list changed notification" }
-        notification(ToolListChangedNotification())
-    }
-
-    /**
-     * Sends a notification to the client indicating that the list of prompts has changed.
-     */
-    public suspend fun sendPromptListChanged() {
-        logger.debug { "Sending prompt list changed notification" }
-        notification(PromptListChangedNotification())
-    }
-
-    // --- Internal Handlers ---
-
-    private suspend fun handleInitialize(request: InitializeRequest): InitializeResult {
-        logger.info { "Handling initialize request from client ${request.clientInfo}" }
-        clientCapabilities = request.capabilities
-        clientVersion = request.clientInfo
-
-        val requestedVersion = request.protocolVersion
-        val protocolVersion = if (SUPPORTED_PROTOCOL_VERSIONS.contains(requestedVersion)) {
-            requestedVersion
-        } else {
-            logger.warn {
-                "Client requested unsupported protocol version $requestedVersion, falling back to $LATEST_PROTOCOL_VERSION"
-            }
-            LATEST_PROTOCOL_VERSION
-        }
-
-        return InitializeResult(
-            protocolVersion = protocolVersion,
-            capabilities = capabilities,
-            serverInfo = serverInfo,
-        )
-    }
-
-    private suspend fun handleListTools(): ListToolsResult {
-        val toolList = tools.values.map { it.tool }
-        return ListToolsResult(tools = toolList, nextCursor = null)
-    }
-
-    private suspend fun handleCallTool(request: CallToolRequest): CallToolResult {
-        logger.debug { "Handling tool call request for tool: ${request.name}" }
-        val tool = _tools.value[request.name]
-            ?: run {
-                logger.error { "Tool not found: ${request.name}" }
-                throw IllegalArgumentException("Tool not found: ${request.name}")
-            }
-        logger.trace { "Executing tool ${request.name} with input: ${request.arguments}" }
-        return tool.handler(request)
-    }
-
-    private suspend fun handleListPrompts(): ListPromptsResult {
-        logger.debug { "Handling list prompts request" }
-        return ListPromptsResult(prompts = prompts.values.map { it.prompt })
-    }
-
-    private suspend fun handleGetPrompt(request: GetPromptRequest): GetPromptResult {
-        logger.debug { "Handling get prompt request for: ${request.name}" }
-        val prompt = prompts[request.name]
-            ?: run {
-                logger.error { "Prompt not found: ${request.name}" }
-                throw IllegalArgumentException("Prompt not found: ${request.name}")
-            }
-        return prompt.messageProvider(request)
-    }
-
-    private suspend fun handleListResources(): ListResourcesResult {
-        logger.debug { "Handling list resources request" }
-        return ListResourcesResult(resources = resources.values.map { it.resource })
-    }
-
-    private suspend fun handleReadResource(request: ReadResourceRequest): ReadResourceResult {
-        logger.debug { "Handling read resource request for: ${request.uri}" }
-        val resource = resources[request.uri]
-            ?: run {
-                logger.error { "Resource not found: ${request.uri}" }
-                throw IllegalArgumentException("Resource not found: ${request.uri}")
-            }
-        return resource.readHandler(request)
-    }
-
-    private suspend fun handleListResourceTemplates(): ListResourceTemplatesResult {
-        // If you have resource templates, return them here. For now, return empty.
-        return ListResourceTemplatesResult(listOf())
-    }
-
-    /**
-     * Asserts that the client supports the capability required for the given [method].
+     * Triggers [ClientConnection.sendResourceListChanged] for session by provided [sessionId].
      *
-     * This method is automatically called by the [Protocol] framework before handling requests.
-     * Throws [IllegalStateException] if the capability is not supported.
-     *
-     * @param method The method for which we are asserting capability.
+     * @param sessionId The session ID to send the resource list changed notification to.
      */
-    override fun assertCapabilityForMethod(method: Method) {
-        logger.trace { "Asserting capability for method: ${method.value}" }
-        when (method.value) {
-            "sampling/createMessage" -> {
-                if (clientCapabilities?.sampling == null) {
-                    logger.error { "Client capability assertion failed: sampling not supported" }
-                    throw IllegalStateException("Client does not support sampling (required for ${method.value})")
-                }
-            }
+    public suspend fun sendResourceListChanged(sessionId: String) {
+        clientConnection(sessionId).sendResourceListChanged()
+    }
 
-            "roots/list" -> {
-                if (clientCapabilities?.roots == null) {
-                    throw IllegalStateException("Client does not support listing roots (required for ${method.value})")
-                }
-            }
+    /**
+     * Triggers [ClientConnection.sendToolListChanged] for session by provided [sessionId].
+     *
+     * @param sessionId The session ID to send the tool list changed notification to.
+     */
+    public suspend fun sendToolListChanged(sessionId: String) {
+        clientConnection(sessionId).sendToolListChanged()
+    }
 
-            "elicitation/create" -> {
-                if (clientCapabilities?.elicitation == null) {
-                    throw IllegalStateException("Client does not support elicitation (required for ${method.value})")
-                }
-            }
+    /**
+     * Triggers [ClientConnection.sendPromptListChanged] for session by provided [sessionId].
+     *
+     * @param sessionId The session ID to send the prompt list changed notification to.
+     */
+    public suspend fun sendPromptListChanged(sessionId: String) {
+        clientConnection(sessionId).sendPromptListChanged()
+    }
+    // End the ServerSession / ClientConnection redirection section
 
-            "ping" -> {
-                // No specific capability required
-            }
+    // Start the notification handling section
+    public fun <T : Notification> setNotificationHandler(method: Method, handler: (notification: T) -> Deferred<Unit>) {
+        sessions.forEach { (_, session) ->
+            session.setNotificationHandler(method, handler)
         }
     }
 
-    /**
-     * Asserts that the server can handle the specified notification method.
-     *
-     * Throws [IllegalStateException] if the server does not have the capabilities required to handle this notification.
-     *
-     * @param method The notification method.
-     */
-    override fun assertNotificationCapability(method: Method) {
-        logger.trace { "Asserting notification capability for method: ${method.value}" }
-        when (method.value) {
-            "notifications/message" -> {
-                if (capabilities.logging == null) {
-                    logger.error { "Server capability assertion failed: logging not supported" }
-                    throw IllegalStateException("Server does not support logging (required for ${method.value})")
-                }
-            }
-
-            "notifications/resources/updated",
-            "notifications/resources/list_changed",
-            -> {
-                if (capabilities.resources == null) {
-                    throw IllegalStateException(
-                        "Server does not support notifying about resources (required for ${method.value})",
-                    )
-                }
-            }
-
-            "notifications/tools/list_changed" -> {
-                if (capabilities.tools == null) {
-                    throw IllegalStateException(
-                        "Server does not support notifying of tool list changes (required for ${method.value})",
-                    )
-                }
-            }
-
-            "notifications/prompts/list_changed" -> {
-                if (capabilities.prompts == null) {
-                    throw IllegalStateException(
-                        "Server does not support notifying of prompt list changes (required for ${method.value})",
-                    )
-                }
-            }
-
-            "notifications/cancelled",
-            "notifications/progress",
-            -> {
-                // Always allowed
-            }
+    public fun removeNotificationHandler(method: Method) {
+        sessions.forEach { (_, session) ->
+            session.removeNotificationHandler(method)
         }
     }
 
-    /**
-     * Asserts that the server can handle the specified request method.
-     *
-     * Throws [IllegalStateException] if the server does not have the capabilities required to handle this request.
-     *
-     * @param method The request method.
-     */
-    override fun assertRequestHandlerCapability(method: Method) {
-        logger.trace { "Asserting request handler capability for method: ${method.value}" }
-        when (method.value) {
-            "sampling/createMessage" -> {
-                if (capabilities.sampling == null) {
-                    logger.error { "Server capability assertion failed: sampling not supported" }
-                    throw IllegalStateException("Server does not support sampling (required for $method)")
-                }
-            }
-
-            "logging/setLevel" -> {
-                if (capabilities.logging == null) {
-                    throw IllegalStateException("Server does not support logging (required for $method)")
-                }
-            }
-
-            "prompts/get",
-            "prompts/list",
-            -> {
-                if (capabilities.prompts == null) {
-                    throw IllegalStateException("Server does not support prompts (required for $method)")
-                }
-            }
-
-            "resources/list",
-            "resources/templates/list",
-            "resources/read",
-            -> {
-                if (capabilities.resources == null) {
-                    throw IllegalStateException("Server does not support resources (required for $method)")
-                }
-            }
-
-            "tools/call",
-            "tools/list",
-            -> {
-                if (capabilities.tools == null) {
-                    throw IllegalStateException("Server does not support tools (required for $method)")
-                }
-            }
-
-            "ping", "initialize" -> {
-                // No capability required
-            }
-        }
+    public fun <T : Notification> setNotificationHandler(
+        sessionId: String,
+        method: Method,
+        handler: (notification: T) -> Deferred<Unit>,
+    ) {
+        sessionRegistry.getSessionOrNull(sessionId)?.setNotificationHandler(method, handler)
     }
+
+    public fun removeNotificationHandler(sessionId: String, method: Method) {
+        sessionRegistry.getSessionOrNull(sessionId)?.removeNotificationHandler(method)
+    }
+    // End the notification handling section
 }
-
-/**
- * A wrapper class representing a registered tool on the server.
- *
- * @property tool The tool definition.
- * @property handler A suspend function to handle the tool call requests.
- */
-public data class RegisteredTool(val tool: Tool, val handler: suspend (CallToolRequest) -> CallToolResult)
-
-/**
- * A wrapper class representing a registered prompt on the server.
- *
- * @property prompt The prompt definition.
- * @property messageProvider A suspend function that returns the prompt content when requested by the client.
- */
-public data class RegisteredPrompt(
-    val prompt: Prompt,
-    val messageProvider: suspend (GetPromptRequest) -> GetPromptResult,
-)
-
-/**
- * A wrapper class representing a registered resource on the server.
- *
- * @property resource The resource definition.
- * @property readHandler A suspend function to handle read requests for this resource.
- */
-public data class RegisteredResource(
-    val resource: Resource,
-    val readHandler: suspend (ReadResourceRequest) -> ReadResourceResult,
-)

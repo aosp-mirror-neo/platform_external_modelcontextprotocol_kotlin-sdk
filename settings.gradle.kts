@@ -18,14 +18,13 @@ dependencyResolutionManagement {
 }
 
 include(
+    ":test-utils",
     ":kotlin-sdk-core",
     ":kotlin-sdk-client",
     ":kotlin-sdk-server",
+    ":kotlin-sdk-testing",
     ":kotlin-sdk",
-    ":kotlin-sdk-test",
+    ":integration-test",
+    ":docs",
+    ":conformance-test",
 )
-
-// Include sample projects as composite builds
-includeBuild("samples/kotlin-mcp-client")
-includeBuild("samples/kotlin-mcp-server")
-includeBuild("samples/weather-stdio-server")

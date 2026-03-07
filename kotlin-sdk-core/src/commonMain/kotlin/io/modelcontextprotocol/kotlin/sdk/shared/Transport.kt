@@ -1,7 +1,6 @@
 package io.modelcontextprotocol.kotlin.sdk.shared
 
-import io.modelcontextprotocol.kotlin.sdk.JSONRPCMessage
-import kotlinx.coroutines.CompletableDeferred
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCMessage
 
 /**
  * Describes the minimal contract for MCP transport that a client or server can communicate over.
@@ -12,6 +11,8 @@ public interface Transport {
      *
      * This method should only be called after callbacks are installed, or else messages may be lost.
      *
+     * Method waits for the initialization flow to complete and then returns, so the transport is ready to send and receive user messages.
+     *
      * NOTE: This method should not be called explicitly when using Client, Server, or Protocol classes,
      * as they will implicitly call start().
      */
@@ -19,11 +20,15 @@ public interface Transport {
 
     /**
      * Sends a JSON-RPC message (request or response).
+     *
+     * @property message The JSON-RPC message to send, either a request or a response.
+     * @property options Optional transport-specific options that control sending behavior.
+     * Different transport implementations may support different options.
      */
-    public suspend fun send(message: JSONRPCMessage)
+    public suspend fun send(message: JSONRPCMessage, options: TransportSendOptions? = null)
 
     /**
-     * Closes the connection.
+     * Closes the transport.
      */
     public suspend fun close()
 
@@ -46,54 +51,4 @@ public interface Transport {
      * Callback for when a message (request or response) is received over the connection.
      */
     public fun onMessage(block: suspend (JSONRPCMessage) -> Unit)
-}
-
-/**
- * Implements [onClose], [onError] and [onMessage] functions of [Transport] providing
- * corresponding [_onClose], [_onError] and [_onMessage] properties to use for an implementation.
- */
-@Suppress("PropertyName")
-public abstract class AbstractTransport : Transport {
-    protected var _onClose: (() -> Unit) = {}
-        private set
-    protected var _onError: ((Throwable) -> Unit) = {}
-        private set
-
-    // to not skip messages
-    private val _onMessageInitialized = CompletableDeferred<Unit>()
-    protected var _onMessage: (suspend ((JSONRPCMessage) -> Unit)) = {
-        _onMessageInitialized.await()
-        _onMessage.invoke(it)
-    }
-        private set
-
-    override fun onClose(block: () -> Unit) {
-        val old = _onClose
-        _onClose = {
-            old()
-            block()
-        }
-    }
-
-    override fun onError(block: (Throwable) -> Unit) {
-        val old = _onError
-        _onError = { e ->
-            old(e)
-            block(e)
-        }
-    }
-
-    override fun onMessage(block: suspend (JSONRPCMessage) -> Unit) {
-        val old: suspend (JSONRPCMessage) -> Unit = when (_onMessageInitialized.isCompleted) {
-            true -> _onMessage
-            false -> { _ -> }
-        }
-
-        _onMessage = { message ->
-            old(message)
-            block(message)
-        }
-
-        _onMessageInitialized.complete(Unit)
-    }
 }

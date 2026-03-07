@@ -1,25 +1,25 @@
 package io.modelcontextprotocol.sample.client
 
-import io.modelcontextprotocol.kotlin.sdk.CallToolRequest
-import io.modelcontextprotocol.kotlin.sdk.Implementation
-import io.modelcontextprotocol.kotlin.sdk.TextContent
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.client.StdioClientTransport
+import io.modelcontextprotocol.kotlin.sdk.types.Implementation
+import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.asSink
 import kotlinx.io.asSource
 import kotlinx.io.buffered
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-
 
 fun main(): Unit = runBlocking {
-    val process = ProcessBuilder("java", "-jar", "build/libs/weather-stdio-server-0.1.0-all.jar")
+    val process = ProcessBuilder(
+        "java",
+        "-jar",
+        "${System.getProperty("user.dir")}/build/libs/weather-stdio-server-0.1.0-all.jar",
+    ).redirectErrorStream(true)
         .start()
 
     val transport = StdioClientTransport(
         input = process.inputStream.asSource().buffered(),
-        output = process.outputStream.asSink().buffered()
+        output = process.outputStream.asSink().buffered(),
     )
 
     // Initialize the MCP client with client information
@@ -29,26 +29,24 @@ fun main(): Unit = runBlocking {
 
     client.connect(transport)
 
-
-    val toolsList = client.listTools()?.tools?.map { it.name }
+    val toolsList = client.listTools().tools.map { it.name }
     println("Available Tools = $toolsList")
 
     val weatherForecastResult = client.callTool(
-        CallToolRequest(
-            name = "get_forecast",
-            arguments = JsonObject(mapOf("latitude" to JsonPrimitive(38.5816), "longitude" to JsonPrimitive(-121.4944)))
-        )
-    )?.content?.map { if (it is TextContent) it.text else it.toString() }
+        name = "get_forecast",
+        arguments = mapOf(
+            "latitude" to 38.5816,
+            "longitude" to -121.4944,
+        ),
+    ).content.map { if (it is TextContent) it.text else it.toString() }
 
-    println("Weather Forcast: ${weatherForecastResult?.joinToString(separator = "\n", prefix = "\n", postfix = "\n")}")
+    println("Weather Forecast: ${weatherForecastResult.joinToString(separator = "\n", prefix = "\n", postfix = "\n")}")
 
     val alertResult =
         client.callTool(
-            CallToolRequest(
-                name = "get_alerts",
-                arguments = JsonObject(mapOf("state" to JsonPrimitive("TX")))
-            )
-        )?.content?.map { if (it is TextContent) it.text else it.toString() }
+            name = "get_alert",
+            arguments = mapOf("state" to "TX"),
+        ).content.map { if (it is TextContent) it.text else it.toString() }
 
     println("Alert Response = $alertResult")
 

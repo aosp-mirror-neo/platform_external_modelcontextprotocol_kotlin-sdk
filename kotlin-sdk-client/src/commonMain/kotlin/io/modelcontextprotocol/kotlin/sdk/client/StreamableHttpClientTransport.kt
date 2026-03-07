@@ -1,5 +1,6 @@
 package io.modelcontextprotocol.kotlin.sdk.client
 
+import io.github.oshai.kotlinlogging.KLogger
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.sse.ClientSSESession
@@ -21,13 +22,14 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.readUTF8Line
-import io.modelcontextprotocol.kotlin.sdk.JSONRPCMessage
-import io.modelcontextprotocol.kotlin.sdk.JSONRPCNotification
-import io.modelcontextprotocol.kotlin.sdk.JSONRPCRequest
-import io.modelcontextprotocol.kotlin.sdk.JSONRPCResponse
-import io.modelcontextprotocol.kotlin.sdk.RequestId
-import io.modelcontextprotocol.kotlin.sdk.shared.AbstractTransport
-import io.modelcontextprotocol.kotlin.sdk.shared.McpJson
+import io.modelcontextprotocol.kotlin.sdk.shared.AbstractClientTransport
+import io.modelcontextprotocol.kotlin.sdk.shared.TransportSendOptions
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCMessage
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCNotification
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCRequest
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCResponse
+import io.modelcontextprotocol.kotlin.sdk.types.McpJson
+import io.modelcontextprotocol.kotlin.sdk.types.RequestId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -37,11 +39,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
-
-private val logger = KotlinLogging.logger {}
 
 private const val MCP_SESSION_ID_HEADER = "mcp-session-id"
 private const val MCP_PROTOCOL_VERSION_HEADER = "mcp-protocol-version"
@@ -64,13 +63,13 @@ public class StreamableHttpClientTransport(
     private val url: String,
     private val reconnectionTime: Duration? = null,
     private val requestBuilder: HttpRequestBuilder.() -> Unit = {},
-) : AbstractTransport() {
+) : AbstractClientTransport() {
+
+    override val logger: KLogger = KotlinLogging.logger {}
 
     public var sessionId: String? = null
         private set
     public var protocolVersion: String? = null
-
-    private val initialized: AtomicBoolean = AtomicBoolean(false)
 
     private var sseSession: ClientSSESession? = null
     private var sseJob: Job? = null
@@ -79,36 +78,22 @@ public class StreamableHttpClientTransport(
 
     private var lastEventId: String? = null
 
-    override suspend fun start() {
-        if (!initialized.compareAndSet(expectedValue = false, newValue = true)) {
-            error("StreamableHttpClientTransport already started!")
-        }
-        logger.debug { "Client transport starting..." }
+    override suspend fun initialize() {
+        logger.debug { "Client transport is starting..." }
     }
 
     /**
      * Sends a single message with optional resumption support
      */
-    override suspend fun send(message: JSONRPCMessage) {
-        send(message, null)
-    }
-
-    /**
-     * Sends one or more messages with optional resumption support.
-     * This is the main send method that matches the TypeScript implementation.
-     */
-    public suspend fun send(
-        message: JSONRPCMessage,
-        resumptionToken: String?,
-        onResumptionToken: ((String) -> Unit)? = null,
-    ) {
+    @Suppress("ReturnCount", "CyclomaticComplexMethod")
+    override suspend fun performSend(message: JSONRPCMessage, options: TransportSendOptions?) {
         logger.debug { "Client sending message via POST to $url: ${McpJson.encodeToString(message)}" }
 
         // If we have a resumption token, reconnect the SSE stream with it
-        resumptionToken?.let { token ->
+        options?.resumptionToken?.let { token ->
             startSseSession(
                 resumptionToken = token,
-                onResumptionToken = onResumptionToken,
+                onResumptionToken = options.onResumptionToken,
                 replayMessageId = if (message is JSONRPCRequest) message.id else null,
             )
             return
@@ -127,7 +112,7 @@ public class StreamableHttpClientTransport(
 
         if (response.status == HttpStatusCode.Accepted) {
             if (message is JSONRPCNotification && message.method == "notifications/initialized") {
-                startSseSession(onResumptionToken = onResumptionToken)
+                startSseSession(onResumptionToken = options?.onResumptionToken)
             }
             return
         }
@@ -150,7 +135,7 @@ public class StreamableHttpClientTransport(
 
             ContentType.Text.EventStream -> handleInlineSse(
                 response,
-                onResumptionToken = onResumptionToken,
+                onResumptionToken = options?.onResumptionToken,
                 replayMessageId = if (message is JSONRPCRequest) message.id else null,
             )
 
@@ -166,23 +151,31 @@ public class StreamableHttpClientTransport(
         }
     }
 
-    override suspend fun close() {
-        if (!initialized.load()) return // Already closed or never started
+    /**
+     * Sends one or more messages with optional resumption support.
+     * This is the main send method that matches the TypeScript implementation.
+     */
+    public suspend fun send(
+        message: JSONRPCMessage,
+        resumptionToken: String?,
+        onResumptionToken: ((String) -> Unit)? = null,
+    ): Unit = send(
+        message = message,
+        options = TransportSendOptions(
+            resumptionToken = resumptionToken,
+            onResumptionToken = onResumptionToken,
+        ),
+    )
+
+    override suspend fun closeResources() {
         logger.debug { "Client transport closing." }
 
-        try {
-            // Try to terminate session if we have one
-            terminateSession()
+        // Try to terminate session if we have one
+        terminateSession()
 
-            sseSession?.cancel()
-            sseJob?.cancelAndJoin()
-            scope.cancel()
-        } catch (_: Exception) {
-            // Ignore errors during cleanup
-        } finally {
-            initialized.store(false)
-            _onClose()
-        }
+        sseSession?.cancel()
+        sseJob?.cancelAndJoin()
+        scope.cancel()
     }
 
     /**
@@ -228,13 +221,18 @@ public class StreamableHttpClientTransport(
             ) {
                 method = HttpMethod.Get
                 applyCommonHeaders(this)
-                accept(ContentType.Text.EventStream)
+                // sseSession will add ContentType.Text.EventStream automatically
+                accept(ContentType.Application.Json)
                 (resumptionToken ?: lastEventId)?.let { headers.append(MCP_RESUMPTION_TOKEN_HEADER, it) }
                 requestBuilder()
             }
             logger.debug { "Client SSE session started successfully." }
         } catch (e: SSEClientException) {
-            if (e.response?.status == HttpStatusCode.MethodNotAllowed) {
+            val responseStatus = e.response?.status
+            val responseContentType = e.response?.contentType()
+
+            // 405 means server doesn't support SSE at GET endpoint - this is expected and valid
+            if (responseStatus == HttpStatusCode.MethodNotAllowed) {
                 logger.info { "Server returned 405 for GET/SSE, stream disabled." }
                 return
             }
@@ -242,6 +240,14 @@ public class StreamableHttpClientTransport(
                 // Temporary hack because Figma's cloudfront rejects our HTTP1 Content-Length=0
                 return
             }
+
+            // If server returns application/json, it means it doesn't support SSE for this session
+            // This is valid per spec - server can choose to only use JSON responses
+            if (responseContentType?.match(ContentType.Application.Json) == true) {
+                logger.info { "Server returned application/json for GET/SSE, using JSON-only mode." }
+                return
+            }
+
             _onError(e)
             throw e
         }
@@ -258,6 +264,7 @@ public class StreamableHttpClientTransport(
         }
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun collectSse(
         session: ClientSSESession,
         replayMessageId: RequestId?,
@@ -294,6 +301,7 @@ public class StreamableHttpClientTransport(
         }
     }
 
+    @Suppress("CyclomaticComplexMethod")
     private suspend fun handleInlineSse(
         response: HttpResponse,
         replayMessageId: RequestId?,
@@ -306,10 +314,13 @@ public class StreamableHttpClientTransport(
         var id: String? = null
         var eventName: String? = null
 
-        suspend fun dispatch(data: String) {
+        suspend fun dispatch(id: String?, eventName: String?, data: String) {
             id?.let {
                 lastEventId = it
                 onResumptionToken?.invoke(it)
+            }
+            if (data.isBlank()) {
+                return
             }
             if (eventName == null || eventName == "message") {
                 runCatching { McpJson.decodeFromString<JSONRPCMessage>(data) }
@@ -325,16 +336,21 @@ public class StreamableHttpClientTransport(
                         throw it
                     }
             }
-            // reset
-            id = null
-            eventName = null
-            sb.clear()
+            if (eventName == "error") {
+                _onError(StreamableHttpError(null, data))
+                return
+            }
         }
 
+        @Suppress("LoopWithTooManyJumpStatements")
         while (!channel.isClosedForRead) {
             val line = channel.readUTF8Line() ?: break
             if (line.isEmpty()) {
-                dispatch(sb.toString())
+                dispatch(id = id, eventName = eventName, data = sb.toString())
+                // reset
+                id = null
+                eventName = null
+                sb.clear()
                 continue
             }
             when {

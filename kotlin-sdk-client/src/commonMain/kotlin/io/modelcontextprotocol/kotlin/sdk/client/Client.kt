@@ -1,59 +1,62 @@
 package io.modelcontextprotocol.kotlin.sdk.client
 
 import io.github.oshai.kotlinlogging.KotlinLogging
-import io.modelcontextprotocol.kotlin.sdk.CallToolRequest
-import io.modelcontextprotocol.kotlin.sdk.CallToolResult
-import io.modelcontextprotocol.kotlin.sdk.CallToolResultBase
-import io.modelcontextprotocol.kotlin.sdk.ClientCapabilities
-import io.modelcontextprotocol.kotlin.sdk.CompatibilityCallToolResult
-import io.modelcontextprotocol.kotlin.sdk.CompleteRequest
-import io.modelcontextprotocol.kotlin.sdk.CompleteResult
-import io.modelcontextprotocol.kotlin.sdk.CreateElicitationRequest
-import io.modelcontextprotocol.kotlin.sdk.CreateElicitationResult
-import io.modelcontextprotocol.kotlin.sdk.EmptyRequestResult
-import io.modelcontextprotocol.kotlin.sdk.GetPromptRequest
-import io.modelcontextprotocol.kotlin.sdk.GetPromptResult
-import io.modelcontextprotocol.kotlin.sdk.Implementation
-import io.modelcontextprotocol.kotlin.sdk.InitializeRequest
-import io.modelcontextprotocol.kotlin.sdk.InitializeResult
-import io.modelcontextprotocol.kotlin.sdk.InitializedNotification
-import io.modelcontextprotocol.kotlin.sdk.LATEST_PROTOCOL_VERSION
-import io.modelcontextprotocol.kotlin.sdk.ListPromptsRequest
-import io.modelcontextprotocol.kotlin.sdk.ListPromptsResult
-import io.modelcontextprotocol.kotlin.sdk.ListResourceTemplatesRequest
-import io.modelcontextprotocol.kotlin.sdk.ListResourceTemplatesResult
-import io.modelcontextprotocol.kotlin.sdk.ListResourcesRequest
-import io.modelcontextprotocol.kotlin.sdk.ListResourcesResult
-import io.modelcontextprotocol.kotlin.sdk.ListRootsRequest
-import io.modelcontextprotocol.kotlin.sdk.ListRootsResult
-import io.modelcontextprotocol.kotlin.sdk.ListToolsRequest
-import io.modelcontextprotocol.kotlin.sdk.ListToolsResult
-import io.modelcontextprotocol.kotlin.sdk.LoggingLevel
-import io.modelcontextprotocol.kotlin.sdk.LoggingMessageNotification.SetLevelRequest
-import io.modelcontextprotocol.kotlin.sdk.Method
-import io.modelcontextprotocol.kotlin.sdk.PingRequest
-import io.modelcontextprotocol.kotlin.sdk.ReadResourceRequest
-import io.modelcontextprotocol.kotlin.sdk.ReadResourceResult
-import io.modelcontextprotocol.kotlin.sdk.Root
-import io.modelcontextprotocol.kotlin.sdk.RootsListChangedNotification
-import io.modelcontextprotocol.kotlin.sdk.SUPPORTED_PROTOCOL_VERSIONS
-import io.modelcontextprotocol.kotlin.sdk.ServerCapabilities
-import io.modelcontextprotocol.kotlin.sdk.SubscribeRequest
-import io.modelcontextprotocol.kotlin.sdk.UnsubscribeRequest
+import io.modelcontextprotocol.kotlin.sdk.ExperimentalMcpApi
 import io.modelcontextprotocol.kotlin.sdk.shared.Protocol
 import io.modelcontextprotocol.kotlin.sdk.shared.ProtocolOptions
 import io.modelcontextprotocol.kotlin.sdk.shared.RequestOptions
 import io.modelcontextprotocol.kotlin.sdk.shared.Transport
+import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequest
+import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequestParams
+import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
+import io.modelcontextprotocol.kotlin.sdk.types.ClientCapabilities
+import io.modelcontextprotocol.kotlin.sdk.types.CompleteRequest
+import io.modelcontextprotocol.kotlin.sdk.types.CompleteResult
+import io.modelcontextprotocol.kotlin.sdk.types.ElicitRequest
+import io.modelcontextprotocol.kotlin.sdk.types.ElicitResult
+import io.modelcontextprotocol.kotlin.sdk.types.EmptyResult
+import io.modelcontextprotocol.kotlin.sdk.types.GetPromptRequest
+import io.modelcontextprotocol.kotlin.sdk.types.GetPromptResult
+import io.modelcontextprotocol.kotlin.sdk.types.Implementation
+import io.modelcontextprotocol.kotlin.sdk.types.InitializeRequest
+import io.modelcontextprotocol.kotlin.sdk.types.InitializeRequestParams
+import io.modelcontextprotocol.kotlin.sdk.types.InitializeResult
+import io.modelcontextprotocol.kotlin.sdk.types.InitializedNotification
+import io.modelcontextprotocol.kotlin.sdk.types.LATEST_PROTOCOL_VERSION
+import io.modelcontextprotocol.kotlin.sdk.types.ListPromptsRequest
+import io.modelcontextprotocol.kotlin.sdk.types.ListPromptsResult
+import io.modelcontextprotocol.kotlin.sdk.types.ListResourceTemplatesRequest
+import io.modelcontextprotocol.kotlin.sdk.types.ListResourceTemplatesResult
+import io.modelcontextprotocol.kotlin.sdk.types.ListResourcesRequest
+import io.modelcontextprotocol.kotlin.sdk.types.ListResourcesResult
+import io.modelcontextprotocol.kotlin.sdk.types.ListRootsRequest
+import io.modelcontextprotocol.kotlin.sdk.types.ListRootsResult
+import io.modelcontextprotocol.kotlin.sdk.types.ListToolsRequest
+import io.modelcontextprotocol.kotlin.sdk.types.ListToolsResult
+import io.modelcontextprotocol.kotlin.sdk.types.LoggingLevel
+import io.modelcontextprotocol.kotlin.sdk.types.McpException
+import io.modelcontextprotocol.kotlin.sdk.types.Method
+import io.modelcontextprotocol.kotlin.sdk.types.PingRequest
+import io.modelcontextprotocol.kotlin.sdk.types.ReadResourceRequest
+import io.modelcontextprotocol.kotlin.sdk.types.ReadResourceResult
+import io.modelcontextprotocol.kotlin.sdk.types.RequestMeta
+import io.modelcontextprotocol.kotlin.sdk.types.Root
+import io.modelcontextprotocol.kotlin.sdk.types.RootsListChangedNotification
+import io.modelcontextprotocol.kotlin.sdk.types.SUPPORTED_PROTOCOL_VERSIONS
+import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
+import io.modelcontextprotocol.kotlin.sdk.types.SetLevelRequest
+import io.modelcontextprotocol.kotlin.sdk.types.SetLevelRequestParams
+import io.modelcontextprotocol.kotlin.sdk.types.SubscribeRequest
+import io.modelcontextprotocol.kotlin.sdk.types.UnsubscribeRequest
+import io.modelcontextprotocol.kotlin.sdk.types.toJson
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.getAndUpdate
 import kotlinx.atomicfu.update
 import kotlinx.collections.immutable.minus
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toPersistentSet
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlin.coroutines.cancellation.CancellationException
 
 private val logger = KotlinLogging.logger {}
@@ -70,6 +73,30 @@ public class ClientOptions(
 ) : ProtocolOptions(enforceStrictCapabilities = enforceStrictCapabilities)
 
 /**
+ * Initializes and connects an MCP client using the provided clientInfo [Implementation], client options,
+ * and transport mechanism.
+ *
+ * @param clientInfo The implementation details of the MCP client, including its name, version, and other metadata.
+ * @param clientOptions Optional client configuration settings, such as supported capabilities
+ *      and strict enforcement options. Defaults to a new instance of [ClientOptions].
+ * @param transport The transport mechanism used for communication.
+ * @return An instance of [Client] that is connected and ready for use with the specified transport.
+ */
+@ExperimentalMcpApi
+public suspend fun mcpClient(
+    clientInfo: Implementation,
+    clientOptions: ClientOptions = ClientOptions(),
+    transport: Transport,
+): Client {
+    val client = Client(
+        clientInfo = clientInfo,
+        options = clientOptions,
+    )
+    client.connect(transport)
+    return client
+}
+
+/**
  * An MCP client on top of a pluggable transport.
  *
  * The client automatically performs the initialization handshake with the server when [connect] is called.
@@ -80,6 +107,7 @@ public class ClientOptions(
  * @param clientInfo Information about the client implementation (name, version).
  * @param options Configuration options for this client.
  */
+@Suppress("TooManyFunctions")
 public open class Client(private val clientInfo: Implementation, options: ClientOptions = ClientOptions()) :
     Protocol(options) {
 
@@ -89,6 +117,14 @@ public open class Client(private val clientInfo: Implementation, options: Client
      * @return The server's capabilities, or `null` if initialization is not yet complete.
      */
     public var serverCapabilities: ServerCapabilities? = null
+        private set
+
+    /**
+     * Optional human-readable instructions or description from the server.
+     *
+     * @return Instructions provided by the server, or `null` if none were given or initialization is not yet complete.
+     */
+    public var serverInstructions: String? = null
         private set
 
     /**
@@ -124,8 +160,8 @@ public open class Client(private val clientInfo: Implementation, options: Client
             else -> true
         }
 
-        if (!hasCapability) {
-            throw IllegalStateException("Server does not support $capability (required for $method)")
+        check(hasCapability) {
+            "Server does not support $capability (required for $method)"
         }
     }
 
@@ -140,37 +176,46 @@ public open class Client(private val clientInfo: Implementation, options: Client
 
         try {
             val message = InitializeRequest(
-                protocolVersion = LATEST_PROTOCOL_VERSION,
-                capabilities = capabilities,
-                clientInfo = clientInfo,
+                InitializeRequestParams(
+                    protocolVersion = LATEST_PROTOCOL_VERSION,
+                    capabilities = capabilities,
+                    clientInfo = clientInfo,
+                ),
             )
             val result = request<InitializeResult>(message)
 
             if (!SUPPORTED_PROTOCOL_VERSIONS.contains(result.protocolVersion)) {
-                throw IllegalStateException(
+                error(
                     "Server's protocol version is not supported: ${result.protocolVersion}",
                 )
             }
 
             serverCapabilities = result.capabilities
             serverVersion = result.serverInfo
+            serverInstructions = result.instructions
 
             notification(InitializedNotification())
         } catch (error: Throwable) {
+            logger.error(error) { "Failed to initialize client: ${error.message}" }
             close()
-            if (error !is CancellationException) {
-                throw IllegalStateException("Error connecting to transport: ${error.message}", error)  // Android Studio: b/344530437 - need to propagate AuthorizationException for Auth.
-            }
 
-            throw error
+            when (error) {
+                is CancellationException,
+                is McpException,
+                is StreamableHttpError,
+                is SerializationException,
+                -> throw error
+
+                else -> throw IllegalStateException("Error connecting to transport: ${error.message}", error)
+            }
         }
     }
 
     override fun assertCapabilityForMethod(method: Method) {
         when (method) {
             Method.Defined.LoggingSetLevel -> {
-                if (serverCapabilities?.logging == null) {
-                    throw IllegalStateException("Server does not support logging (required for $method)")
+                checkNotNull(serverCapabilities?.logging) {
+                    "Server does not support logging (required for $method)"
                 }
             }
 
@@ -178,7 +223,7 @@ public open class Client(private val clientInfo: Implementation, options: Client
             Method.Defined.PromptsList,
             Method.Defined.CompletionComplete,
             -> {
-                if (serverCapabilities?.prompts == null) {
+                checkNotNull(serverCapabilities?.prompts) {
                     throw IllegalStateException("Server does not support prompts (required for $method)")
                 }
             }
@@ -199,17 +244,13 @@ public open class Client(private val clientInfo: Implementation, options: Client
                 }
             }
 
-            Method.Defined.ToolsCall,
-            Method.Defined.ToolsList,
-            -> {
-                if (serverCapabilities?.tools == null) {
-                    throw IllegalStateException("Server does not support tools (required for $method)")
+            Method.Defined.ToolsCall, Method.Defined.ToolsList -> {
+                checkNotNull(serverCapabilities?.tools) {
+                    "Server does not support tools (required for $method)"
                 }
             }
 
-            Method.Defined.Initialize,
-            Method.Defined.Ping,
-            -> {
+            Method.Defined.Initialize, Method.Defined.Ping -> {
                 // No specific capability required
             }
 
@@ -222,10 +263,8 @@ public open class Client(private val clientInfo: Implementation, options: Client
     override fun assertNotificationCapability(method: Method) {
         when (method) {
             Method.Defined.NotificationsRootsListChanged -> {
-                if (capabilities.roots?.listChanged != true) {
-                    throw IllegalStateException(
-                        "Client does not support roots list changed notifications (required for $method)",
-                    )
+                check(capabilities.roots?.listChanged == true) {
+                    "Client does not support roots list changed notifications (required for $method)"
                 }
             }
 
@@ -245,26 +284,20 @@ public open class Client(private val clientInfo: Implementation, options: Client
     override fun assertRequestHandlerCapability(method: Method) {
         when (method) {
             Method.Defined.SamplingCreateMessage -> {
-                if (capabilities.sampling == null) {
-                    throw IllegalStateException(
-                        "Client does not support sampling capability (required for $method)",
-                    )
+                checkNotNull(capabilities.sampling) {
+                    "Client does not support sampling capability (required for $method)"
                 }
             }
 
             Method.Defined.RootsList -> {
-                if (capabilities.roots == null) {
-                    throw IllegalStateException(
-                        "Client does not support roots capability (required for $method)",
-                    )
+                checkNotNull(capabilities.roots) {
+                    "Client does not support roots capability (required for $method)"
                 }
             }
 
             Method.Defined.ElicitationCreate -> {
-                if (capabilities.elicitation == null) {
-                    throw IllegalStateException(
-                        "Client does not support elicitation capability (required for $method)",
-                    )
+                checkNotNull(capabilities.elicitation) {
+                    "Client does not support elicitation capability (required for $method)"
                 }
             }
 
@@ -282,8 +315,7 @@ public open class Client(private val clientInfo: Implementation, options: Client
      * @param options Optional request options.
      * @throws IllegalStateException If the server does not support the ping method (unlikely).
      */
-    public suspend fun ping(options: RequestOptions? = null): EmptyRequestResult =
-        request<EmptyRequestResult>(PingRequest(), options)
+    public suspend fun ping(options: RequestOptions? = null): EmptyResult = request(PingRequest(), options)
 
     /**
      * Sends a completion request to the server, typically to generate or complete some content.
@@ -303,8 +335,8 @@ public open class Client(private val clientInfo: Implementation, options: Client
      * @param options Optional request options.
      * @throws IllegalStateException If the server does not support logging.
      */
-    public suspend fun setLoggingLevel(level: LoggingLevel, options: RequestOptions? = null): EmptyRequestResult =
-        request<EmptyRequestResult>(SetLevelRequest(level), options)
+    public suspend fun setLoggingLevel(level: LoggingLevel, options: RequestOptions? = null): EmptyResult =
+        request(SetLevelRequest(SetLevelRequestParams(level)), options)
 
     /**
      * Retrieves a prompt by name from the server.
@@ -376,10 +408,8 @@ public open class Client(private val clientInfo: Implementation, options: Client
      * @param options Optional request options.
      * @throws IllegalStateException If the server does not support resource subscriptions.
      */
-    public suspend fun subscribeResource(
-        request: SubscribeRequest,
-        options: RequestOptions? = null,
-    ): EmptyRequestResult = request(request, options)
+    public suspend fun subscribeResource(request: SubscribeRequest, options: RequestOptions? = null): EmptyResult =
+        request(request, options)
 
     /**
      * Unsubscribes from resource changes on the server.
@@ -388,17 +418,18 @@ public open class Client(private val clientInfo: Implementation, options: Client
      * @param options Optional request options.
      * @throws IllegalStateException If the server does not support resource subscriptions.
      */
-    public suspend fun unsubscribeResource(
-        request: UnsubscribeRequest,
-        options: RequestOptions? = null,
-    ): EmptyRequestResult = request(request, options)
+    public suspend fun unsubscribeResource(request: UnsubscribeRequest, options: RequestOptions? = null): EmptyResult =
+        request(request, options)
 
     /**
-     * Calls a tool on the server by name, passing the specified arguments.
+     * Calls a tool on the server by name, passing the specified arguments and metadata.
      *
      * @param name The name of the tool to call.
      * @param arguments A map of argument names to values for the tool.
-     * @param compatibility Whether to use compatibility mode for older protocol versions.
+     * @param meta A map of metadata key-value pairs. Keys must follow MCP specification format.
+     *             - Optional prefix: dot-separated labels followed by slash (e.g., "api.example.com/")
+     *             - Name: alphanumeric start/end, may contain hyphens, underscores, dots, alphanumerics
+     *             - Reserved prefixes starting with "mcp" or "modelcontextprotocol" are forbidden
      * @param options Optional request options.
      * @return The result of the tool call, or `null` if none.
      * @throws IllegalStateException If the server does not support tools.
@@ -406,45 +437,34 @@ public open class Client(private val clientInfo: Implementation, options: Client
     public suspend fun callTool(
         name: String,
         arguments: Map<String, Any?>,
-        compatibility: Boolean = false,
+        meta: Map<String, Any?> = emptyMap(),
         options: RequestOptions? = null,
-    ): CallToolResultBase? {
-        val jsonArguments = arguments.mapValues { (_, value) ->
-            when (value) {
-                is String -> JsonPrimitive(value)
-                is Number -> JsonPrimitive(value)
-                is Boolean -> JsonPrimitive(value)
-                is JsonElement -> value
-                null -> JsonNull
-                else -> JsonPrimitive(value.toString())
-            }
-        }
+    ): CallToolResult {
+        validateMetaKeys(meta.keys)
+
+        val jsonArguments = arguments.toJson()
+        val jsonMeta = meta.toJson()
 
         val request = CallToolRequest(
-            name = name,
-            arguments = JsonObject(jsonArguments),
+            CallToolRequestParams(
+                name = name,
+                arguments = JsonObject(jsonArguments),
+                meta = RequestMeta(JsonObject(jsonMeta)),
+            ),
         )
-        return callTool(request, compatibility, options)
+        return callTool(request, options)
     }
 
     /**
      * Calls a tool on the server using a [CallToolRequest] object.
      *
      * @param request The request object containing the tool name and arguments.
-     * @param compatibility Whether to use compatibility mode for older protocol versions.
      * @param options Optional request options.
      * @return The result of the tool call, or `null` if none.
      * @throws IllegalStateException If the server does not support tools.
      */
-    public suspend fun callTool(
-        request: CallToolRequest,
-        compatibility: Boolean = false,
-        options: RequestOptions? = null,
-    ): CallToolResultBase? = if (compatibility) {
-        request<CompatibilityCallToolResult>(request, options)
-    } else {
-        request<CallToolResult>(request, options)
-    }
+    public suspend fun callTool(request: CallToolRequest, options: RequestOptions? = null): CallToolResult =
+        request(request, options)
 
     /**
      * Lists all available tools on the server.
@@ -467,9 +487,9 @@ public open class Client(private val clientInfo: Implementation, options: Client
      * @throws IllegalStateException If the client does not support roots.
      */
     public fun addRoot(uri: String, name: String) {
-        if (capabilities.roots == null) {
+        checkNotNull(capabilities.roots) {
             logger.error { "Failed to add root '$name': Client does not support roots capability" }
-            throw IllegalStateException("Client does not support roots capability.")
+            "Client does not support roots capability."
         }
         logger.info { "Adding root: $name ($uri)" }
         roots.update { current -> current.put(uri, Root(uri, name)) }
@@ -482,9 +502,9 @@ public open class Client(private val clientInfo: Implementation, options: Client
      * @throws IllegalStateException If the client does not support roots.
      */
     public fun addRoots(rootsToAdd: List<Root>) {
-        if (capabilities.roots == null) {
+        checkNotNull(capabilities.roots) {
             logger.error { "Failed to add roots: Client does not support roots capability" }
-            throw IllegalStateException("Client does not support roots capability.")
+            "Client does not support roots capability."
         }
         logger.info { "Adding ${rootsToAdd.size} roots" }
         roots.update { current -> current.putAll(rootsToAdd.associateBy { it.uri }) }
@@ -523,9 +543,9 @@ public open class Client(private val clientInfo: Implementation, options: Client
      * @throws IllegalStateException If the client does not support roots.
      */
     public fun removeRoots(uris: List<String>): Int {
-        if (capabilities.roots == null) {
+        checkNotNull(capabilities.roots) {
             logger.error { "Failed to remove roots: Client does not support roots capability" }
-            throw IllegalStateException("Client does not support roots capability.")
+            "Client does not support roots capability."
         }
         logger.info { "Removing ${uris.size} roots" }
 
@@ -559,22 +579,73 @@ public open class Client(private val clientInfo: Implementation, options: Client
      * @param handler The elicitation handler.
      * @throws IllegalStateException if the client does not support elicitation.
      */
-    public fun setElicitationHandler(handler: (CreateElicitationRequest) -> CreateElicitationResult) {
-        if (capabilities.elicitation == null) {
+    public fun setElicitationHandler(handler: (ElicitRequest) -> ElicitResult) {
+        checkNotNull(capabilities.elicitation) {
             logger.error { "Failed to set elicitation handler: Client does not support elicitation" }
-            throw IllegalStateException("Client does not support elicitation.")
+            "Client does not support elicitation."
         }
         logger.info { "Setting the elicitation handler" }
 
-        setRequestHandler<CreateElicitationRequest>(Method.Defined.ElicitationCreate) { request, _ ->
+        setRequestHandler<ElicitRequest>(Method.Defined.ElicitationCreate) { request, _ ->
             handler(request)
         }
     }
 
     // --- Internal Handlers ---
 
-    private suspend fun handleListRoots(): ListRootsResult {
+    private fun handleListRoots(): ListRootsResult {
         val rootList = roots.value.values.toList()
         return ListRootsResult(rootList)
+    }
+
+    /**
+     * Validates meta keys according to MCP specification.
+     *
+     * Key format: [prefix/]name
+     * - Prefix (optional): dot-separated labels + slash
+     * - Reserved prefixes contain "modelcontextprotocol" or "mcp" as complete labels
+     * - Name: alphanumeric start/end, may contain hyphens, underscores, dots (empty allowed)
+     */
+    private fun validateMetaKeys(keys: Set<String>) {
+        val labelPattern = Regex("[a-zA-Z]([a-zA-Z0-9-]*[a-zA-Z0-9])?")
+        val namePattern = Regex("[a-zA-Z0-9]([a-zA-Z0-9._-]*[a-zA-Z0-9])?")
+
+        keys.forEach { key ->
+            require(key.isNotEmpty()) { "Meta key cannot be empty" }
+
+            val (prefix, name) = key.split('/', limit = 2).let { parts ->
+                when (parts.size) {
+                    1 -> null to parts[0]
+                    2 -> parts[0] to parts[1]
+                    else -> throw IllegalArgumentException("Unexpected split result for key: $key")
+                }
+            }
+
+            // Validate prefix if present
+            prefix?.let {
+                require(it.isNotEmpty()) { "Invalid _meta key '$key': prefix cannot be empty" }
+
+                val labels = it.split('.')
+                require(labels.all { label -> label.matches(labelPattern) }) {
+                    "Invalid _meta key '$key': prefix labels must start with a letter, end with letter/digit, " +
+                        "and contain only letters, digits, or hyphens"
+                }
+
+                require(
+                    labels.none { label ->
+                        label.equals("modelcontextprotocol", ignoreCase = true) ||
+                            label.equals("mcp", ignoreCase = true)
+                    },
+                ) {
+                    "Invalid _meta key '$key': prefix cannot contain reserved labels 'modelcontextprotocol' or 'mcp'"
+                }
+            }
+
+            // Validate name (empty allowed)
+            require(name.isEmpty() || name.matches(namePattern)) {
+                "Invalid _meta key '$key': name must start and end with alphanumeric characters, " +
+                    "and contain only alphanumerics, hyphens, underscores, or dots"
+            }
+        }
     }
 }

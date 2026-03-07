@@ -14,7 +14,7 @@ iml_module(
     kotlin_use_serialization = True,
     kotlinc_opts = [
         "-api-version=2.1",
-        "-language-version=2.1",
+        "-language-version=2.2",
     ],
     visibility = ["//visibility:public"],
     exports = ["//tools/vendor/modelcontextprotocol/kotlin-sdk:mcp-sdk-libraries"],

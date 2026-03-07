@@ -1,7 +1,9 @@
 @file:OptIn(ExperimentalWasmDsl::class)
 
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.ExplicitApiMode
+import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -10,41 +12,61 @@ plugins {
     id("org.jetbrains.kotlinx.atomicfu")
 }
 
-// Generation library versions
-val generateLibVersion by tasks.registering {
-    val outputDir = layout.buildDirectory.dir("generated-sources/libVersion")
-    outputs.dir(outputDir)
-
-    doLast {
-        val sourceFile = outputDir.get().file("io/modelcontextprotocol/kotlin/sdk/LibVersion.kt").asFile
-        sourceFile.parentFile.mkdirs()
-        sourceFile.writeText(
-            """
-            package io.modelcontextprotocol.kotlin.sdk
-
-            public const val LIB_VERSION: String = "${project.version}"
-            
-            """.trimIndent()
-        )
-    }
-}
-
 kotlin {
-    jvm {
-        compilerOptions.jvmTarget = JvmTarget.JVM_1_8
+
+    compilerOptions {
+        freeCompilerArgs =
+            listOf(
+                "-Wextra",
+                "-Xmulti-dollar-interpolation",
+            )
     }
-    macosX64(); macosArm64()
-    linuxX64(); linuxArm64()
+    jvm {
+        compilerOptions {
+            jvmTarget = JvmTarget.JVM_11
+            javaParameters = true
+            jvmDefault = JvmDefaultMode.ENABLE
+            freeCompilerArgs.addAll(
+                "-Xdebug",
+            )
+        }
+
+        tasks.withType<Test>().configureEach {
+
+            useJUnitPlatform()
+
+            maxParallelForks = Runtime.getRuntime().availableProcessors()
+            forkEvery = 100
+            testLogging {
+                exceptionFormat = TestExceptionFormat.SHORT
+                showStandardStreams = true
+                events("failed")
+            }
+            systemProperty("kotest.output.ansi", "true")
+            reports {
+                junitXml.required.set(true)
+                junitXml.includeSystemOutLog.set(true)
+                junitXml.includeSystemErrLog.set(true)
+            }
+        }
+    }
+    macosX64()
+    macosArm64()
+    linuxX64()
+    linuxArm64()
     mingwX64()
     js { nodejs() }
     wasmJs { nodejs() }
 
     explicitApi = ExplicitApiMode.Strict
     jvmToolchain(21)
+}
 
-    sourceSets {
-        commonMain {
-            kotlin.srcDir(generateLibVersion)
-        }
-    }
+tasks.named("detekt").configure {
+    dependsOn(
+        "detektMainJvm",
+        "detektCommonMainSourceSet",
+        "detektTestJvm",
+        "detektCommonTestSourceSet",
+    )
 }

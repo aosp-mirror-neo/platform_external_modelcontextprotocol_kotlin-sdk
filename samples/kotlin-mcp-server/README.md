@@ -1,15 +1,14 @@
 # MCP Kotlin Server Sample
 
-A sample implementation of an MCP (Model Communication Protocol) server in Kotlin that demonstrates different server
-configurations and transport methods for both JVM and WASM targets.
+A sample implementation of an MCP (Model Context Protocol) server in Kotlin that demonstrates different server
+configurations and transport methods.
 
 ## Features
 
 - Multiple server operation modes:
-    - Standard I/O server (JVM only)
-      - SSE (Server-Sent Events) server with plain configuration (JVM, WASM)
-      - SSE server using Ktor plugin (JVM, WASM)
-- Multiplatform support
+    - Standard I/O server
+    - SSE (Server-Sent Events) server with plain configuration
+    - SSE server using Ktor plugin
 - Built-in capabilities for:
     - Prompts management
     - Resources handling
@@ -19,30 +18,58 @@ configurations and transport methods for both JVM and WASM targets.
 
 ### Running the Server
 
-You can run the server on the JVM or using Kotlin/WASM on Node.js.
+The server defaults [STDIO transport](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#stdio). 
 
+You can customize the behavior using command-line arguments.
+Logs are printed to [./build/stdout.log](./build/stdout.log)
 
-#### JVM:
-
-To run the server on the JVM (defaults to SSE mode with Ktor plugin on port 3001):
-
-```bash
-./gradlew runJvm
-```
-
-#### WASM:
-
-To run the server using Kotlin/WASM on Node.js (defaults to SSE mode with Ktor plugin on port 3001):
+#### Standard I/O mode (STDIO):
 
 ```bash
-./gradlew wasmJsNodeDevelopmentRun
+./gradlew clean build
+```
+Use the [MCP inspector](https://modelcontextprotocol.io/docs/tools/inspector) 
+to connect to MCP via STDIO (Click the "▶️ Connect" button):
+
+```shell
+npx @modelcontextprotocol/inspector --config mcp-inspector-config.json --server stdio-server
 ```
 
-### Connecting to the Server
+#### SSE with plain configuration:
 
-For servers on JVM or WASM:
-1. Start the server
-2. Use the [MCP inspector](https://modelcontextprotocol.io/docs/tools/inspector) to connect to `http://localhost:<port>/sse`
+**NB!: 🐞 This configuration may not work ATM**
+
+```bash
+./gradlew run --args="--sse-server 3001"
+```
+or
+```shell
+./gradlew clean build
+java -jar ./build/libs/kotlin-mcp-server-0.1.0-all.jar --sse-server 3001
+```
+
+Use the [MCP inspector](https://modelcontextprotocol.io/docs/tools/inspector) 
+to connect to `http://localhost:3002/` via SSE Transport (Click the "▶️ Connect" button):
+```shell
+npx @modelcontextprotocol/inspector --config mcp-inspector-config.json --server sse-server
+```
+
+#### SSE with Ktor plugin:
+
+```bash
+./gradlew run --args="--sse-server-ktor 3002"
+```
+or
+```shell
+./gradlew clean build
+java -jar ./build/libs/kotlin-mcp-server-0.1.0-all.jar --sse-server-ktor 3002
+```
+
+Use the [MCP inspector](https://modelcontextprotocol.io/docs/tools/inspector) 
+to connect to `http://localhost:3002/` via SSE transport (Click the "▶️ Connect" button):
+```shell
+npx @modelcontextprotocol/inspector --config mcp-inspector-config.json --server sse-ktor-server
+```
 
 ## Server Capabilities
 
@@ -53,8 +80,14 @@ For servers on JVM or WASM:
 ## Implementation Details
 
 The server is implemented using:
-- Ktor for HTTP server functionality
+- Ktor for HTTP server functionality (SSE modes)
 - Kotlin coroutines for asynchronous operations
-- SSE for real-time communication
-- Standard I/O for command-line interface
-- Common Kotlin code shared between JVM and WASM targets
+- SSE for real-time communication in web contexts
+- Standard I/O for command-line interface and process-based communication
+
+## Example Capabilities
+
+The sample server demonstrates:
+- **Prompt**: "Kotlin Developer" - helps develop small Kotlin applications with a configurable project name
+- **Tool**: "kotlin-sdk-tool" - a simple test tool that returns a greeting
+- **Resource**: "Web Search" - a placeholder resource demonstrating resource handling

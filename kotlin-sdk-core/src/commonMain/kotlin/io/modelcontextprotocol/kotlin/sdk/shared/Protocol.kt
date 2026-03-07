@@ -1,24 +1,28 @@
 package io.modelcontextprotocol.kotlin.sdk.shared
 
 import io.github.oshai.kotlinlogging.KotlinLogging
-import io.modelcontextprotocol.kotlin.sdk.CancelledNotification
-import io.modelcontextprotocol.kotlin.sdk.EmptyRequestResult
-import io.modelcontextprotocol.kotlin.sdk.ErrorCode
-import io.modelcontextprotocol.kotlin.sdk.JSONRPCError
-import io.modelcontextprotocol.kotlin.sdk.JSONRPCNotification
-import io.modelcontextprotocol.kotlin.sdk.JSONRPCRequest
-import io.modelcontextprotocol.kotlin.sdk.JSONRPCResponse
-import io.modelcontextprotocol.kotlin.sdk.McpError
-import io.modelcontextprotocol.kotlin.sdk.Method
-import io.modelcontextprotocol.kotlin.sdk.Notification
-import io.modelcontextprotocol.kotlin.sdk.PingRequest
-import io.modelcontextprotocol.kotlin.sdk.Progress
-import io.modelcontextprotocol.kotlin.sdk.ProgressNotification
-import io.modelcontextprotocol.kotlin.sdk.Request
-import io.modelcontextprotocol.kotlin.sdk.RequestId
-import io.modelcontextprotocol.kotlin.sdk.RequestResult
-import io.modelcontextprotocol.kotlin.sdk.fromJSON
-import io.modelcontextprotocol.kotlin.sdk.toJSON
+import io.modelcontextprotocol.kotlin.sdk.types.CancelledNotification
+import io.modelcontextprotocol.kotlin.sdk.types.CancelledNotificationParams
+import io.modelcontextprotocol.kotlin.sdk.types.EmptyResult
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCEmptyMessage
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCError
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCNotification
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCRequest
+import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCResponse
+import io.modelcontextprotocol.kotlin.sdk.types.McpException
+import io.modelcontextprotocol.kotlin.sdk.types.McpJson
+import io.modelcontextprotocol.kotlin.sdk.types.Method
+import io.modelcontextprotocol.kotlin.sdk.types.Notification
+import io.modelcontextprotocol.kotlin.sdk.types.PingRequest
+import io.modelcontextprotocol.kotlin.sdk.types.Progress
+import io.modelcontextprotocol.kotlin.sdk.types.ProgressNotification
+import io.modelcontextprotocol.kotlin.sdk.types.ProgressToken
+import io.modelcontextprotocol.kotlin.sdk.types.RPCError
+import io.modelcontextprotocol.kotlin.sdk.types.Request
+import io.modelcontextprotocol.kotlin.sdk.types.RequestId
+import io.modelcontextprotocol.kotlin.sdk.types.RequestResult
+import io.modelcontextprotocol.kotlin.sdk.types.fromJSON
+import io.modelcontextprotocol.kotlin.sdk.types.toJSON
 import kotlinx.atomicfu.AtomicRef
 import kotlinx.atomicfu.atomic
 import kotlinx.atomicfu.getAndUpdate
@@ -35,13 +39,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
-import kotlinx.serialization.serializer
-import kotlin.reflect.KType
-import kotlin.reflect.typeOf
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-private val LOGGER = KotlinLogging.logger { }
+private val logger = KotlinLogging.logger { }
 
 public const val IMPLEMENTATION_NAME: String = "mcp-ktor"
 
@@ -51,6 +52,11 @@ public const val IMPLEMENTATION_NAME: String = "mcp-ktor"
 public typealias ProgressCallback = (Progress) -> Unit
 
 @OptIn(ExperimentalSerializationApi::class)
+@Deprecated(
+    message = "Use McpJson instead",
+    replaceWith = ReplaceWith("McpJson", "io.modelcontextprotocol.kotlin.sdk.types.McpJson"),
+    level = DeprecationLevel.ERROR,
+)
 public val McpJson: Json by lazy {
     Json {
         ignoreUnknownKeys = true
@@ -88,22 +94,58 @@ public val DEFAULT_REQUEST_TIMEOUT: Duration = 60.seconds
 
 /**
  * Options that can be given per request.
+ *
+ * @property relatedRequestId if present,
+ * `relatedRequestId` is used to indicate to the transport which incoming request to associate this outgoing message with.
+ * @property resumptionToken the resumption token used to continue long-running requests that were interrupted.
+ * This allows clients to reconnect and continue from where they left off, if supported by the transport.
+ * @property onResumptionToken a callback that is invoked when the resumption token changes, if supported by the transport.
+ * This allows clients to persist the latest token for potential reconnection.
+ * @property onProgress callback for progress notifications.
+ * If set, requests progress notifications from the remote end (if supported).
+ * When progress notifications are received, this callback will be invoked.
+ * @property timeout a timeout for this request.
+ * If exceeded, a McpException with code `RequestTimeout` will be raised from request().
+ * If not specified, `DEFAULT_REQUEST_TIMEOUT` will be used as the timeout.
  */
-public data class RequestOptions(
-    /**
-     * If set, requests progress notifications from the remote end (if supported).
-     * When progress notifications are received, this callback will be invoked.
-     */
-    val onProgress: ProgressCallback? = null,
+public class RequestOptions(
+    relatedRequestId: RequestId? = null,
+    resumptionToken: String? = null,
+    onResumptionToken: ((String) -> Unit)? = null,
+    public val onProgress: ProgressCallback? = null,
+    public val timeout: Duration = DEFAULT_REQUEST_TIMEOUT,
+) : TransportSendOptions(relatedRequestId, resumptionToken, onResumptionToken) {
+    public operator fun component4(): ProgressCallback? = onProgress
+    public operator fun component5(): Duration = timeout
 
-    /**
-     * A timeout for this request. If exceeded, an McpError with code `RequestTimeout`
-     * will be raised from request().
-     *
-     * If not specified, `DEFAULT_REQUEST_TIMEOUT` will be used as the timeout.
-     */
-    val timeout: Duration = DEFAULT_REQUEST_TIMEOUT,
-)
+    public fun copy(
+        relatedRequestId: RequestId? = this.relatedRequestId,
+        resumptionToken: String? = this.resumptionToken,
+        onResumptionToken: ((String) -> Unit)? = this.onResumptionToken,
+        onProgress: ProgressCallback? = this.onProgress,
+        timeout: Duration = this.timeout,
+    ): RequestOptions = RequestOptions(relatedRequestId, resumptionToken, onResumptionToken, onProgress, timeout)
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other == null || this::class != other::class) return false
+        if (!super.equals(other)) return false
+
+        other as RequestOptions
+
+        return onProgress == other.onProgress && timeout == other.timeout
+    }
+
+    override fun hashCode(): Int {
+        var result = super.hashCode()
+        result = 31 * result + (onProgress?.hashCode() ?: 0)
+        result = 31 * result + timeout.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "RequestOptions(relatedRequestId=$relatedRequestId, resumptionToken=$resumptionToken, onResumptionToken=$onResumptionToken, onProgress=$onProgress, timeout=$timeout)"
+}
 
 /**
  * Extra data given to request handlers.
@@ -143,9 +185,9 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
     public val responseHandlers: Map<RequestId, (response: JSONRPCResponse?, error: Exception?) -> Unit>
         get() = _responseHandlers.value
 
-    private val _progressHandlers: AtomicRef<PersistentMap<RequestId, ProgressCallback>> =
+    private val _progressHandlers: AtomicRef<PersistentMap<ProgressToken, ProgressCallback>> =
         atomic(persistentMapOf())
-    public val progressHandlers: Map<RequestId, ProgressCallback>
+    public val progressHandlers: Map<ProgressToken, ProgressCallback>
         get() = _progressHandlers.value
 
     /**
@@ -183,7 +225,7 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
         }
 
         setRequestHandler<PingRequest>(Method.Defined.Ping) { _, _ ->
-            EmptyRequestResult()
+            EmptyResult()
         }
     }
 
@@ -208,10 +250,12 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
                 is JSONRPCRequest -> onRequest(message)
                 is JSONRPCNotification -> onNotification(message)
                 is JSONRPCError -> onResponse(null, message)
+                is JSONRPCEmptyMessage -> Unit
             }
         }
 
-        return transport.start()
+        logger.info { "Starting transport" }
+        transport.start()
     }
 
     private fun doClose() {
@@ -221,48 +265,48 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
         transport = null
         onClose()
 
-        val error = McpError(ErrorCode.Defined.ConnectionClosed.code, "Connection closed")
+        val error = McpException(RPCError.ErrorCode.CONNECTION_CLOSED, "Connection closed")
         for (handler in handlersToNotify) {
             handler(null, error)
         }
     }
 
     private suspend fun onNotification(notification: JSONRPCNotification) {
-        LOGGER.trace { "Received notification: ${notification.method}" }
+        logger.trace { "Received notification: ${notification.method}" }
 
         val handler = notificationHandlers[notification.method] ?: fallbackNotificationHandler
 
         if (handler == null) {
-            LOGGER.trace { "No handler found for notification: ${notification.method}" }
+            logger.trace { "No handler found for notification: ${notification.method}" }
             return
         }
         try {
             handler(notification)
         } catch (cause: Throwable) {
-            LOGGER.error(cause) { "Error handling notification: ${notification.method}" }
+            logger.error(cause) { "Error handling notification: ${notification.method}" }
             onError(cause)
         }
     }
 
     private suspend fun onRequest(request: JSONRPCRequest) {
-        LOGGER.trace { "Received request: ${request.method} (id: ${request.id})" }
+        logger.trace { "Received request: ${request.method} (id: ${request.id})" }
 
         val handler = requestHandlers[request.method] ?: fallbackRequestHandler
 
         if (handler === null) {
-            LOGGER.trace { "No handler found for request: ${request.method}" }
+            logger.trace { "No handler found for request: ${request.method}" }
             try {
                 transport?.send(
-                    JSONRPCResponse(
+                    JSONRPCError(
                         id = request.id,
-                        error = JSONRPCError(
-                            ErrorCode.Defined.MethodNotFound,
+                        error = RPCError(
+                            code = RPCError.ErrorCode.METHOD_NOT_FOUND,
                             message = "Server does not support ${request.method}",
                         ),
                     ),
                 )
             } catch (cause: Throwable) {
-                LOGGER.error(cause) { "Error sending method not found response" }
+                logger.error(cause) { "Error sending method not found response" }
                 onError(cause)
             }
             return
@@ -270,29 +314,29 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
 
         try {
             val result = handler(request, RequestHandlerExtra())
-            LOGGER.trace { "Request handled successfully: ${request.method} (id: ${request.id})" }
+            logger.trace { "Request handled successfully: ${request.method} (id: ${request.id})" }
 
             transport?.send(
                 JSONRPCResponse(
                     id = request.id,
-                    result = result,
+                    result = result ?: EmptyResult(),
                 ),
             )
         } catch (cause: Throwable) {
-            LOGGER.error(cause) { "Error handling request: ${request.method} (id: ${request.id})" }
+            logger.error(cause) { "Error handling request: ${request.method} (id: ${request.id})" }
 
             try {
                 transport?.send(
-                    JSONRPCResponse(
+                    JSONRPCError(
                         id = request.id,
-                        error = JSONRPCError(
-                            code = ErrorCode.Defined.InternalError,
+                        error = RPCError(
+                            code = RPCError.ErrorCode.INTERNAL_ERROR,
                             message = cause.message ?: "Internal error",
                         ),
                     ),
                 )
             } catch (sendError: Throwable) {
-                LOGGER.error(sendError) {
+                logger.error(sendError) {
                     "Failed to send error response for request: ${request.method} (id: ${request.id})"
                 }
                 // Optionally implement fallback behavior here
@@ -301,7 +345,7 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
     }
 
     private fun onProgress(notification: ProgressNotification) {
-        LOGGER.trace {
+        logger.trace {
             "Received progress notification: token=${notification.params.progressToken}, progress=${notification.params.progress}/${notification.params.total}"
         }
         val progress = notification.params.progress
@@ -314,7 +358,7 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
             val error = Error(
                 "Received a progress notification for an unknown token: ${McpJson.encodeToString(notification)}",
             )
-            LOGGER.error { error.message }
+            logger.error { error.message }
             onError(error)
             return
         }
@@ -323,7 +367,7 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
     }
 
     private fun onResponse(response: JSONRPCResponse?, error: JSONRPCError?) {
-        val messageId = response?.id
+        val messageId = response?.id ?: error?.id
 
         val oldResponseHandlers = _responseHandlers.getAndUpdate { current ->
             if (messageId != null && messageId in current) {
@@ -338,7 +382,11 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
         if (handler != null) {
             messageId?.let { msg -> _progressHandlers.update { it.remove(msg) } }
         } else {
-            onError(Error("Received a response for an unknown message ID: ${McpJson.encodeToString(response)}"))
+            onError(
+                IllegalStateException(
+                    "Received a response for an unknown message ID: ${McpJson.encodeToString(error ?: response)}",
+                ),
+            )
             return
         }
 
@@ -346,12 +394,12 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
             handler(response, null)
         } else {
             check(error != null)
-            val error = McpError(
-                error.code.code,
-                error.message,
-                error.data,
+            val mcpException = McpException(
+                code = error.error.code,
+                message = error.error.message,
+                data = error.error.data,
             )
-            handler(null, error)
+            handler(null, mcpException)
         }
     }
 
@@ -389,33 +437,40 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
      * Do not use this method to emit notifications! Use notification() instead.
      */
     public suspend fun <T : RequestResult> request(request: Request, options: RequestOptions? = null): T {
-        LOGGER.trace { "Sending request: ${request.method}" }
+        logger.trace { "Sending request: ${request.method}" }
         val result = CompletableDeferred<T>()
-        val transport = this@Protocol.transport ?: throw Error("Not connected")
+        val transport = transport ?: error("Not connected")
 
         if (this@Protocol.options?.enforceStrictCapabilities == true) {
             assertCapabilityForMethod(request.method)
         }
 
-        val message = request.toJSON()
-        val messageId = message.id
-
-        if (options?.onProgress != null) {
-            LOGGER.trace { "Registering progress handler for request id: $messageId" }
-            _progressHandlers.update { current ->
-                current.put(messageId, options.onProgress)
-            }
-        }
-
-        _responseHandlers.update { current ->
-            current.put(messageId) { response, error ->
-                if (error != null) {
-                    result.completeExceptionally(error)
-                    return@put
+        val jsonRpcRequest = request.toJSON().run {
+            options?.onProgress?.let { progressHandler ->
+                logger.trace { "Registering progress handler for request id: $id" }
+                _progressHandlers.update { current ->
+                    current.put(id, progressHandler)
                 }
 
-                if (response?.error != null) {
-                    result.completeExceptionally(IllegalStateException(response.error.toString()))
+                val paramsObject = (this.params as? JsonObject) ?: JsonObject(emptyMap())
+                val metaObject = request.params?.meta?.json ?: JsonObject(emptyMap())
+
+                val updatedMeta = JsonObject(
+                    metaObject + ("progressToken" to McpJson.encodeToJsonElement(id)),
+                )
+                val updatedParams = JsonObject(
+                    paramsObject + ("_meta" to updatedMeta),
+                )
+
+                this.copy(params = updatedParams)
+            } ?: this
+        }
+        val jsonRpcRequestId = jsonRpcRequest.id
+
+        _responseHandlers.update { current ->
+            current.put(jsonRpcRequestId) { response, error ->
+                if (error != null) {
+                    result.completeExceptionally(error)
                     return@put
                 }
 
@@ -429,21 +484,19 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
         }
 
         val cancel: suspend (Throwable) -> Unit = { reason: Throwable ->
-            _responseHandlers.update { current -> current.remove(messageId) }
-            _progressHandlers.update { current -> current.remove(messageId) }
+            _responseHandlers.update { current -> current.remove(jsonRpcRequestId) }
+            _progressHandlers.update { current -> current.remove(jsonRpcRequestId) }
 
             val notification = CancelledNotification(
-                params = CancelledNotification.Params(
-                    requestId = messageId,
+                params = CancelledNotificationParams(
+                    requestId = jsonRpcRequestId,
                     reason = reason.message ?: "Unknown",
                 ),
             )
 
-            val serialized = JSONRPCNotification(
-                notification.method.value,
-                params = McpJson.encodeToJsonElement(notification),
-            )
-            transport.send(serialized)
+            val jsonRpcNotification = notification.toJSON()
+
+            transport.send(jsonRpcNotification, options)
 
             result.completeExceptionally(reason)
         }
@@ -451,17 +504,17 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
         val timeout = options?.timeout ?: DEFAULT_REQUEST_TIMEOUT
         try {
             withTimeout(timeout) {
-                LOGGER.trace { "Sending request message with id: $messageId" }
-                this@Protocol.transport?.send(message)
+                logger.trace { "Sending request message with id: $jsonRpcRequestId" }
+                this@Protocol.transport?.send(jsonRpcRequest, options)
             }
             return result.await()
         } catch (cause: TimeoutCancellationException) {
-            LOGGER.error { "Request timed out after ${timeout.inWholeMilliseconds}ms: ${request.method}" }
+            logger.error { "Request timed out after ${timeout.inWholeMilliseconds}ms: ${request.method}" }
             cancel(
-                McpError(
-                    ErrorCode.Defined.RequestTimeout.code,
-                    "Request timed out",
-                    JsonObject(mutableMapOf("timeout" to JsonPrimitive(timeout.inWholeMilliseconds))),
+                McpException(
+                    code = RPCError.ErrorCode.REQUEST_TIMEOUT,
+                    message = "Request timed out",
+                    data = JsonObject(mutableMapOf("timeout" to JsonPrimitive(timeout.inWholeMilliseconds))),
                 ),
             )
             result.cancel(cause)
@@ -472,13 +525,14 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
     /**
      * Emits a notification, which is a one-way message that does not expect a response.
      */
-    public suspend fun notification(notification: Notification) {
-        LOGGER.trace { "Sending notification: ${notification.method}" }
+    public suspend fun notification(notification: Notification, relatedRequestId: RequestId? = null) {
+        logger.trace { "Sending notification: ${notification.method}" }
         val transport = this.transport ?: error("Not connected")
         assertNotificationCapability(notification.method)
+        val sendOptions = relatedRequestId?.let { TransportSendOptions(relatedRequestId = it) }
+        val jsonRpcNotification = notification.toJSON()
 
-        val message = notification.toJSON()
-        transport.send(message)
+        transport.send(jsonRpcNotification, sendOptions)
     }
 
     /**
@@ -490,28 +544,21 @@ public abstract class Protocol(@PublishedApi internal val options: ProtocolOptio
         method: Method,
         noinline block: suspend (T, RequestHandlerExtra) -> RequestResult?,
     ) {
-        setRequestHandler(typeOf<T>(), method, block)
+        setRequestHandlerInternal(method, block)
     }
 
     @PublishedApi
-    internal fun <T : Request> setRequestHandler(
-        requestType: KType,
+    @Suppress("UNCHECKED_CAST")
+    internal fun <T : Request> setRequestHandlerInternal(
         method: Method,
         block: suspend (T, RequestHandlerExtra) -> RequestResult?,
     ) {
         assertRequestHandlerCapability(method)
 
-        val serializer = McpJson.serializersModule.serializer(requestType)
-
         _requestHandlers.update { current ->
-            current.put(method.value) { request, extraHandler ->
-                val result = McpJson.decodeFromJsonElement(serializer, request.params)
-                val response = if (result != null) {
-                    @Suppress("UNCHECKED_CAST")
-                    block(result as T, extraHandler)
-                } else {
-                    EmptyRequestResult()
-                }
+            current.put(method.value) { jSONRPCRequest, extraHandler ->
+                val request = jSONRPCRequest.fromJSON()
+                val response = block(request as T, extraHandler)
                 response
             }
         }
