@@ -55,6 +55,8 @@ public fun CallToolResult.Companion.error(content: String, meta: JsonObject? = n
  * @property icons Optional set of sized icons that clients can display in their user interface.
  * Clients MUST support at least PNG and JPEG formats.
  * Clients SHOULD also support SVG and WebP formats.
+ * @property execution Optional execution-related properties for this tool,
+ * such as task-augmented execution support.
  * @property meta Optional metadata for this tool.
  */
 @Serializable
@@ -66,6 +68,7 @@ public data class Tool(
     val title: String? = null,
     val annotations: ToolAnnotations? = null,
     val icons: List<Icon>? = null,
+    val execution: ToolExecution? = null,
     @SerialName("_meta")
     override val meta: JsonObject? = null,
 ) : WithMeta
@@ -90,6 +93,38 @@ public data class ToolSchema(
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault
     val type: String = "object"
+}
+
+/**
+ * Execution-related properties for a tool.
+ *
+ * @property taskSupport Indicates whether this tool supports task-augmented execution.
+ * This allows clients to handle long-running operations through polling the task system.
+ * If omitted (`null`), consumers should treat it as [TaskSupport.Forbidden] per the spec.
+ */
+@Serializable
+public data class ToolExecution(val taskSupport: TaskSupport? = null)
+
+/**
+ * Indicates whether a tool supports task-augmented execution.
+ *
+ * - [Forbidden]: Tool does not support task-augmented execution (default when absent).
+ * - [Optional]: Tool may support task-augmented execution.
+ * - [Required]: Tool requires task-augmented execution.
+ */
+@Serializable
+public enum class TaskSupport {
+    /** Tool does not support task-augmented execution. */
+    @SerialName("forbidden")
+    Forbidden,
+
+    /** Tool may support task-augmented execution. */
+    @SerialName("optional")
+    Optional,
+
+    /** Tool requires task-augmented execution. */
+    @SerialName("required")
+    Required,
 }
 
 /**
@@ -232,26 +267,6 @@ public data class ListToolsRequest(override val params: PaginatedRequestParams? 
     PaginatedRequest {
     @EncodeDefault
     override val method: Method = Method.Defined.ToolsList
-
-    /**
-     * Secondary constructor for creating a [ListToolsRequest] instance
-     * using optional cursor and metadata parameters.
-     *
-     * This constructor simplifies the creation of the [ListToolsRequest] by allowing a cursor
-     * and metadata to be provided.
-     *
-     * @param cursor Optional cursor string to specify the starting point of the paginated request.
-     * @param meta Optional metadata associated with the request.
-     */
-    @Deprecated(
-        message = "Use the constructor with BaseRequestParams property instead",
-        replaceWith = ReplaceWith("ListToolsRequest(BaseRequestParams(meta))"),
-        level = DeprecationLevel.ERROR,
-    )
-    public constructor(
-        cursor: String?,
-        meta: RequestMeta? = null,
-    ) : this(paginatedRequestParams(cursor, meta))
 }
 
 /**

@@ -53,6 +53,7 @@ public data class Root(
  * `listChanged = true` to receive these requests.
  *
  * @property params Optional request parameters containing metadata.
+ * @property meta optional request metadata
  */
 @Serializable
 public data class ListRootsRequest(override val params: BaseRequestParams? = null) : ServerRequest {
@@ -62,15 +63,6 @@ public data class ListRootsRequest(override val params: BaseRequestParams? = nul
 
     public val meta: RequestMeta?
         get() = params?.meta
-
-    @Deprecated(
-        message = "Use the constructor with BaseRequestParams property instead",
-        replaceWith = ReplaceWith("ListRootsRequest(BaseRequestParams(meta))"),
-        level = DeprecationLevel.ERROR,
-    )
-    public constructor(
-        meta: RequestMeta?,
-    ) : this(BaseRequestParams(meta))
 }
 
 /**

@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
  * A request from the client to the server to ask for completion options.
  *
  * @property params The request parameters containing the argument to complete and its context.
+ * @property meta optional request metadata
  */
 @Serializable
 public data class CompleteRequest(override val params: CompleteRequestParams) : ClientRequest {
@@ -39,18 +40,6 @@ public data class CompleteRequest(override val params: CompleteRequestParams) : 
 
     public val meta: RequestMeta?
         get() = params.meta
-
-    @Deprecated(
-        message = "Will be removed in a future release.",
-        replaceWith = ReplaceWith(expression = "CompleteRequest(CompleteRequestParams(argument, ref, context, meta))"),
-        level = DeprecationLevel.ERROR,
-    )
-    public constructor(
-        argument: Argument,
-        ref: Reference,
-        context: Context? = null,
-        meta: RequestMeta? = null,
-    ) : this(CompleteRequestParams(argument, ref, context, meta))
 }
 
 /**
