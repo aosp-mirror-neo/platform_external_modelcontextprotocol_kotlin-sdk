@@ -11,6 +11,9 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * Represents a notification in the protocol.
+ *
+ * @property method the notification method identifier
+ * @property params optional notification parameters
  */
 @Serializable(with = NotificationPolymorphicSerializer::class)
 public sealed interface Notification {
@@ -73,6 +76,7 @@ public class Progress(
  * @property method The custom method name. By convention, custom methods often contain
  * organization-specific prefixes (e.g., "mycompany/custom_event").
  * @property params Raw JSON parameters for the custom notification, if present.
+ * @property meta optional metadata for this notification
  */
 @Serializable
 public data class CustomNotification(override val method: Method, override val params: BaseNotificationParams? = null) :
@@ -331,6 +335,36 @@ public data class RootsListChangedNotification(override val params: BaseNotifica
 }
 
 // ============================================================================
+// Elicitation Complete Notification
+// ============================================================================
+
+/**
+ * An optional notification from the server to the client,
+ * informing it of a completion of an out-of-band elicitation request.
+ *
+ * @property params Parameters identifying which elicitation completed.
+ */
+@Serializable
+public data class ElicitationCompleteNotification(override val params: ElicitationCompleteNotificationParams) :
+    ServerNotification {
+    @EncodeDefault
+    override val method: Method = Method.Defined.NotificationsElicitationComplete
+}
+
+/**
+ * Parameters for a notifications/elicitation/complete notification.
+ *
+ * @property elicitationId The ID of the elicitation that completed.
+ * @property meta Optional metadata for this notification.
+ */
+@Serializable
+public data class ElicitationCompleteNotificationParams(
+    val elicitationId: String,
+    @SerialName("_meta")
+    override val meta: JsonObject? = null,
+) : NotificationParams
+
+// ============================================================================
 // Tools List Changed Notification
 // ============================================================================
 
@@ -348,3 +382,48 @@ public data class ToolListChangedNotification(override val params: BaseNotificat
     @EncodeDefault
     override val method: Method = Method.Defined.NotificationsToolsListChanged
 }
+
+// ============================================================================
+// Task Status Notification
+// ============================================================================
+
+/**
+ * An optional notification from the receiver to the requestor, informing them that a task’s status has changed.
+ * Receivers are not required to send these notifications.
+ *
+ * This notification can be sent by either side (both [ClientNotification] and [ServerNotification]).
+ *
+ * @property params The task status notification parameters containing the current task state.
+ */
+@Serializable
+public data class TaskStatusNotification(override val params: TaskStatusNotificationParams? = null) :
+    ClientNotification,
+    ServerNotification {
+    @EncodeDefault
+    override val method: Method = Method.Defined.NotificationsTasksStatus
+}
+
+/**
+ * Parameters for a notifications/tasks/status notification.
+ *
+ * @property taskId The task identifier.
+ * @property status Current task state.
+ * @property statusMessage Optional human-readable message describing the current task state.
+ * @property createdAt ISO 8601 timestamp when the task was created.
+ * @property lastUpdatedAt ISO 8601 timestamp when the task was last updated.
+ * @property ttl Actual retention duration from creation in milliseconds, null for unlimited.
+ * @property pollInterval Suggested polling interval in milliseconds.
+ * @property meta Optional metadata for this notification.
+ */
+@Serializable
+public data class TaskStatusNotificationParams(
+    override val taskId: String,
+    override val status: TaskStatus,
+    override val statusMessage: String? = null,
+    override val createdAt: String,
+    override val lastUpdatedAt: String,
+    override val ttl: Long?,
+    override val pollInterval: Long? = null,
+    @SerialName("_meta") override val meta: JsonObject? = null,
+) : NotificationParams,
+    TaskFields

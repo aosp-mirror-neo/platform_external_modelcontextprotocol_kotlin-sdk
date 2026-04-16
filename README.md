@@ -2,14 +2,12 @@
 
 [![Maven Central](https://img.shields.io/maven-central/v/io.modelcontextprotocol/kotlin-sdk.svg?label=Maven%20Central)](https://central.sonatype.com/artifact/io.modelcontextprotocol/kotlin-sdk)
 [![Build](https://github.com/modelcontextprotocol/kotlin-sdk/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/modelcontextprotocol/kotlin-sdk/actions/workflows/build.yml)
-[![Conformance Tests](https://github.com/modelcontextprotocol/kotlin-sdk/actions/workflows/conformance.yml/badge.svg)](https://github.com/modelcontextprotocol/kotlin-sdk/actions/workflows/conformance.yml)
-[![codecov](https://codecov.io/github/modelcontextprotocol/kotlin-sdk/graph/badge.svg?token=O2CFHNSFYM)](https://codecov.io/github/modelcontextprotocol/kotlin-sdk)
 
 [![Kotlin](https://img.shields.io/badge/kotlin-2.2+-blueviolet.svg?logo=kotlin)](http://kotlinlang.org)
 [![Kotlin Multiplatform](https://img.shields.io/badge/Platforms-%20JVM%20%7C%20Wasm%2FJS%20%7C%20Native%20-blueviolet?logo=kotlin)](https://kotlinlang.org/docs/multiplatform.html)
 [![JVM](https://img.shields.io/badge/JVM-11+-red.svg?logo=jvm)](http://java.com)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/modelcontextprotocol/kotlin-sdk)
+
 
 Kotlin Multiplatform SDK for the [Model Context Protocol](https://modelcontextprotocol.io).
 It enables Kotlin applications targeting JVM, Native, JS, and Wasm to implement MCP clients and servers using a
@@ -183,15 +181,18 @@ fun main(args: Array<String>) = runBlocking {
 
 ### Creating a Server
 
-Create an MCP server that exposes a simple tool and runs on an embedded Ktor server with SSE transport:
+Create an MCP server that exposes a simple tool and runs on an embedded Ktor server with Streamable HTTP transport.
+For a full working project with all required dependencies, see
+the [simple-streamable-server](samples/simple-streamable-server) sample.
 
 <!--- CLEAR -->
+
 ```kotlin
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.embeddedServer
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.server.ServerOptions
-import io.modelcontextprotocol.kotlin.sdk.server.mcp
+import io.modelcontextprotocol.kotlin.sdk.server.mcpStreamableHttp
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
 import io.modelcontextprotocol.kotlin.sdk.types.Implementation
 import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
@@ -199,7 +200,6 @@ import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-
 
 fun main(args: Array<String>) {
     val port = args.firstOrNull()?.toIntOrNull() ?: 3000
@@ -226,9 +226,9 @@ fun main(args: Array<String>) {
     ) { request ->
         CallToolResult(content = listOf(TextContent("Hello, world!")))
     }
-
+    
     embeddedServer(CIO, host = "127.0.0.1", port = port) {
-        mcp {
+        mcpStreamableHttp {
             mcpServer
         }
     }.start(wait = true)
@@ -243,7 +243,7 @@ You can run the server and then connect to it using the client or test with the 
 npx -y @modelcontextprotocol/inspector
 ```
 
-In the inspector UI, connect to `http://localhost:3000`.
+In the inspector UI, connect to `http://localhost:3000/mcp`.
 
 ## Core Concepts
 
@@ -766,8 +766,10 @@ CLI tooling that spawns a helper process. No networking setup is required.
 
 `StreamableHttpClientTransport` and the Ktor `mcpStreamableHttp()` / `mcpStatelessStreamableHttp()` helpers expose MCP
 over a single HTTP endpoint with optional JSON-only or SSE streaming responses. This is the recommended choice for
-remote deployments and integrates nicely with proxies or service meshes. Both accept a `path` parameter (default:
-`"/mcp"`) to mount the endpoint at any URL:
+remote deployments and integrates nicely with proxies or service meshes.
+
+These helpers automatically install `ContentNegotiation` with `McpJson` — do not install it yourself, or a warning will
+be logged. Both accept a `path` parameter (default: `"/mcp"`) to mount the endpoint at any URL:
 
 <!--- CLEAR -->
 <!--- INCLUDE 
@@ -787,6 +789,7 @@ private class MyServer :
 
 fun main() {
 -->
+
 ```kotlin
 embeddedServer(CIO, port = 3000) {
     mcpStreamableHttp(path = "/api/mcp") {
@@ -794,16 +797,36 @@ embeddedServer(CIO, port = 3000) {
     }
 }.start(wait = true)
 ```
+
 <!--- SUFFIX 
 }
 -->
 <!--- KNIT example-server-routes-01.kt -->
 
+**CORS for browser-based clients (e.g. MCP Inspector):** if you connect from a browser-based
+client you need to install the Ktor CORS plugin so that MCP-specific headers are allowed and exposed:
+
+```kotlin
+install(CORS) {
+    anyHost() // restrict to specific origins in production
+    allowMethod(HttpMethod.Options)
+    allowMethod(HttpMethod.Get)
+    allowMethod(HttpMethod.Post)
+    allowMethod(HttpMethod.Delete)
+    allowNonSimpleContentTypes = true
+    allowHeader("Mcp-Session-Id")
+    allowHeader("Mcp-Protocol-Version")
+    exposeHeader("Mcp-Session-Id")
+    exposeHeader("Mcp-Protocol-Version")
+}
+```
+
 ### SSE Transport
 
 Server-Sent Events remain available for backwards compatibility with older MCP clients. Two Ktor helpers are provided:
 
-- **`Application.mcp { }`** — installs the SSE plugin automatically and registers MCP endpoints at `/`.
+- **`Application.mcp { }`** — installs SSE and `ContentNegotiation` with `McpJson` automatically, then registers MCP
+  endpoints at `/`. Do not install `ContentNegotiation` yourself — the SDK handles it.
 - **`Route.mcp { }`** — registers MCP endpoints at the current route path; requires `install(SSE)` in the application
   first. Use this to host MCP alongside other routes or under a path prefix:
 
@@ -831,6 +854,7 @@ private class MyServer :
 
 fun main() {
 -->
+
 ```kotlin
 embeddedServer(CIO, port = 3000) {
     install(SSE)
@@ -841,6 +865,7 @@ embeddedServer(CIO, port = 3000) {
     }
 }.start(wait = true)
 ```
+
 <!--- SUFFIX 
 }
 -->
@@ -880,14 +905,12 @@ allowing for easy testing of MCP functionality without the need for network setu
 
 ## Examples
 
-| Scenario                 | Description                                                     | Example                                                                  |
-|--------------------------|-----------------------------------------------------------------|--------------------------------------------------------------------------|
-| Streamable HTTP server   | Full MCP server with prompts, resources, tools, completions     | [samples/kotlin-mcp-server](./samples/kotlin-mcp-server)                 |
-| STDIO weather server     | Minimal STDIO transport server exposing weather info and alerts | [samples/weather-stdio-server](./samples/weather-stdio-server)           |
-| Interactive STDIO client | MCP client that connects over STDIO and pipes requests to LLMs  | [samples/kotlin-mcp-client](./samples/kotlin-mcp-client)                 |
-| Streamable HTTP client   | MCP client demo in a runnable notebook                          | [samples/notebooks/McpClient.ipynb](./samples/notebooks/McpClient.ipynb) |
+The [samples](./samples) directory contains runnable projects demonstrating
+MCP server and client implementations with various transports.
+See the [samples overview](./samples/README.md) for a comparison table and detailed descriptions.
 
 ## Documentation
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/modelcontextprotocol/kotlin-sdk)
 
 - [API Reference](https://kotlin.sdk.modelcontextprotocol.io/)
 - [Model Context Protocol documentation](https://modelcontextprotocol.io)
@@ -899,4 +922,5 @@ Please see the [contribution guide](CONTRIBUTING.md) and the [Code of conduct](C
 
 ## License
 
-This project is licensed under Apache 2.0 for new contributions, with existing code under MIT—see the [LICENSE](LICENSE) file for details.
+This project is licensed under Apache 2.0 for new contributions, with existing code under MIT—see the [LICENSE](LICENSE)
+file for details.
