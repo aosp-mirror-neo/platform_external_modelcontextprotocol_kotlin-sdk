@@ -5,6 +5,7 @@ import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.ExplicitApiMode
 import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     kotlin("multiplatform")
@@ -15,6 +16,8 @@ plugins {
 kotlin {
 
     compilerOptions {
+        languageVersion = KotlinVersion.KOTLIN_2_1
+        apiVersion = KotlinVersion.KOTLIN_2_1
         freeCompilerArgs =
             listOf(
                 "-Wextra",
@@ -39,7 +42,6 @@ kotlin {
             forkEvery = 100
             testLogging {
                 exceptionFormat = TestExceptionFormat.SHORT
-                showStandardStreams = true
                 events("failed")
             }
             systemProperty("kotest.output.ansi", "true")
@@ -50,7 +52,6 @@ kotlin {
             }
         }
     }
-    macosX64()
     macosArm64()
     linuxX64()
     linuxArm64()
