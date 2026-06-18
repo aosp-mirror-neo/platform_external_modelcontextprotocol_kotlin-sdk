@@ -6,14 +6,15 @@ import kotlin.jvm.JvmOverloads
 /**
  * Represents an error specific to the MCP protocol.
  *
- * @property code The MCP/JSON‑RPC error code.
- * @property data Optional additional error payload as a JSON element; `null` when not provided.
- * @param message The error message.
- * @param cause The original cause.
+ * @property code the MCP/JSON-RPC error code
+ * @param message the error message; used verbatim as [Exception.message] without an error-code prefix.
+ * Defaults to `"MCP error $code"` when not provided.
+ * @property data optional additional error payload as a JSON element
+ * @param cause the original cause
  */
 public class McpException @JvmOverloads public constructor(
     public val code: Int,
-    message: String,
+    message: String = "MCP error $code",
     public val data: JsonElement? = null,
     cause: Throwable? = null,
-) : Exception("MCP error $code: $message", cause)
+) : Exception(message, cause)
