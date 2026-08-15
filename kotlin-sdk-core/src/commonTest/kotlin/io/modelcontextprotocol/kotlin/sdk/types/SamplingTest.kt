@@ -303,6 +303,13 @@ class SamplingTest {
     }
 
     @Test
+    fun `SamplingMessage rejects empty content`() {
+        assertFailsWith<IllegalArgumentException> {
+            SamplingMessage(role = Role.User, content = emptyList())
+        }
+    }
+
+    @Test
     fun `SamplingMessage single-element content serialises as single object`() {
         val m = SamplingMessage(role = Role.User, content = listOf(TextContent("hi")))
         val json = McpJson.encodeToString(SamplingMessage.serializer(), m)
@@ -361,6 +368,26 @@ class SamplingTest {
     }
 
     @Test
+    fun `CreateMessageRequestParams task defaults to null and is omitted when encoding`() {
+        val params = CreateMessageRequestParams(maxTokens = 100, messages = emptyList())
+        params.task shouldBe null
+        val encoded = McpJson.encodeToString(CreateMessageRequestParams.serializer(), params)
+        assertEquals(false, "\"task\"" in encoded)
+    }
+
+    @Test
+    fun `CreateMessageRequestParams round-trips task`() {
+        val original = CreateMessageRequestParams(
+            maxTokens = 100,
+            messages = emptyList(),
+            task = TaskMetadata(ttl = 60_000L),
+        )
+        val encoded = McpJson.encodeToString(CreateMessageRequestParams.serializer(), original)
+        val decoded = McpJson.decodeFromString(CreateMessageRequestParams.serializer(), encoded)
+        decoded.task shouldBe TaskMetadata(ttl = 60_000L)
+    }
+
+    @Test
     fun `StopReason ToolUse serialises as toolUse`() {
         StopReason.ToolUse.value shouldBe "toolUse"
     }
@@ -406,6 +433,17 @@ class SamplingTest {
         val decoded = McpJson.decodeFromString(CreateMessageResult.serializer(), json)
         decoded.content.size shouldBe 1
         (decoded.content[0] as TextContent).text shouldBe "hi"
+    }
+
+    @Test
+    fun `CreateMessageResult rejects empty content`() {
+        assertFailsWith<IllegalArgumentException> {
+            CreateMessageResult(
+                role = Role.Assistant,
+                content = emptyList(),
+                model = "test-model",
+            )
+        }
     }
 
     // ============================================================================
