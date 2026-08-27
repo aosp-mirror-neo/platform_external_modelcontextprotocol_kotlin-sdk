@@ -108,10 +108,18 @@ public open class ServerSession(
         }
     }
 
+    override fun onInitializedNotification() {
+        // Enable concurrency before the user's onInitialized callback, which runs synchronously.
+        enableConcurrentDispatch()
+    }
+
     internal val clientConnection: ClientConnection = ClientConnectionImpl(this)
 
     /**
      * Registers a callback to be invoked when the server has completed initialization.
+     *
+     * The callback must be synchronous and fast: it runs on the message-dispatch path for
+     * `notifications/initialized`, after concurrent dispatch has been enabled for the session.
      */
     public fun onInitialized(block: () -> Unit) {
         val old = _onInitialized
@@ -172,12 +180,40 @@ public open class ServerSession(
                 }
             }
 
+            Defined.TasksGet,
+            Defined.TasksResult,
+            Defined.TasksList,
+            Defined.TasksCancel,
+            -> assertTasksCapabilityForMethod(method)
+
             Defined.Ping -> {
                 // No specific capability required
             }
 
             else -> {
                 // For notifications not specifically listed, no assertion by default
+            }
+        }
+    }
+
+    private fun assertTasksCapabilityForMethod(method: Method) {
+        val tasks = clientCapabilities?.tasks
+            ?: error("Client does not support tasks (required for ${method.value})")
+        when (method) {
+            Defined.TasksList -> {
+                if (tasks.list == null) {
+                    error("Client does not support listing tasks (required for ${method.value})")
+                }
+            }
+
+            Defined.TasksCancel -> {
+                if (tasks.cancel == null) {
+                    error("Client does not support cancelling tasks (required for ${method.value})")
+                }
+            }
+
+            else -> {
+                // TasksGet, TasksResult: base tasks capability suffices.
             }
         }
     }
@@ -222,6 +258,12 @@ public open class ServerSession(
                     error(
                         "Server does not support notifying of prompt list changes (required for ${method.value})",
                     )
+                }
+            }
+
+            Defined.NotificationsTasksStatus -> {
+                if (serverCapabilities.tasks == null) {
+                    error("Server does not support tasks (required for ${method.value})")
                 }
             }
 
@@ -379,12 +421,17 @@ public open class ServerSession(
      * Sends a message to the client requesting an elicitation.
      * This typically results in a form being displayed to the end user.
      *
+     * Accepted content is validated against [requestedSchema]. If content is absent, an empty
+     * object is used for validation only, so declared `required` properties still apply. The
+     * returned [ElicitResult] is not modified.
+     *
      * @param message The message for the elicitation to display.
-     * @param requestedSchema The schema requested by the client for the elicitation result.
+     * @param requestedSchema The schema the server requests for the elicitation result.
      * Influences the form displayed to the user.
      * @param options Optional request options.
      * @return The result of the elicitation request.
      * @throws IllegalStateException If the server or client does not support elicitation.
+     * @throws McpException If an accepted response does not match [requestedSchema].
      */
     public suspend fun createElicitation(
         message: String,
