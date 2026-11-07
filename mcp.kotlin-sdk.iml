@@ -32,6 +32,8 @@
     <orderEntry type="sourceFolder" forTests="false" />
     <orderEntry type="library" name="studio-sdk" level="project" />
     <orderEntry type="library" name="studio-plugin-intellij.libraries.ktor.server.cio" level="project" />
+    <orderEntry type="library" name="studio-plugin-intellij.libraries.ktor.server.content.negotiation" level="project" />
+    <orderEntry type="library" name="studio-plugin-intellij.libraries.ktor.server.sse" level="project" />
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>

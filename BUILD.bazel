@@ -22,6 +22,8 @@ iml_module(
     deps = [
         "@intellij//:intellij-sdk",
         "@intellij//:intellij.libraries.ktor.server.cio",
+        "@intellij//:intellij.libraries.ktor.server.content.negotiation",
+        "@intellij//:intellij.libraries.ktor.server.sse",
         "//tools/vendor/modelcontextprotocol/kotlin-sdk:mcp-sdk-libraries",
     ],
 )
