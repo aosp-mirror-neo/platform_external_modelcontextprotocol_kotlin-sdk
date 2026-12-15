@@ -13,7 +13,7 @@ iml_module(
     iml_files = ["mcp.kotlin-sdk.iml"],
     kotlin_use_serialization = True,
     kotlinc_opts = [
-        "-api-version=2.1",
+        "-api-version=2.2",
         "-language-version=2.2",
     ],
     visibility = ["//visibility:public"],
